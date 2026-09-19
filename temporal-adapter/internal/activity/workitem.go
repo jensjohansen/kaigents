@@ -199,21 +199,43 @@ func callModel(ctx context.Context, input WorkItemInput, prompt string, logger l
 		modelName = os.Getenv("KAIGENTS_MODEL_NAME")
 	}
 	if modelName == "" {
-		modelName = "gpt-oss-20b"
+		modelName = "Qwen3.6-35B-A3B-GGUF"
 	}
 	apiKey := os.Getenv("KAIGENTS_MODEL_API_KEY")
+
+	// NOTE: the Lemonade model server hardcodes `--chat-template-kwargs
+	// '{"preserve_thinking":true}'` at llama-server launch time for the qwen35/qwen35moe
+	// architectures (see architecture_defaults.json on the model host). That launch flag
+	// wins over whatever chat_template_kwargs we send in the request body, so the
+	// request-level "thinking": false field below is a no-op for this backend and is kept
+	// only as a hint for backends that do respect it. The mechanism that actually works for
+	// Qwen3-family models is the model's own inline "/no_think" directive appended to the
+	// user turn, which meaningfully shortens (but does not eliminate) the chain-of-thought
+	// the model emits into reasoning_content before producing the final answer in content.
+	promptWithNoThink := prompt + "\n\n/no_think"
 
 	var messages []map[string]string
 	if input.SystemPrompt != "" {
 		messages = append(messages, map[string]string{"role": "system", "content": input.SystemPrompt})
 	}
-	messages = append(messages, map[string]string{"role": "user", "content": prompt})
+	messages = append(messages, map[string]string{"role": "user", "content": promptWithNoThink})
+
+	// Real reports need enough headroom for both the model's residual chain-of-thought
+	// (reasoning_content) and the final answer (content). 4096 was observed truncating a
+	// realistic niche-research prompt mid-sentence (finish_reason: length) even with
+	// /no_think applied.
+	maxTokens := 12000
+	if mt := os.Getenv("KAIGENTS_MODEL_MAX_TOKENS"); mt != "" {
+		if n, err := fmt.Sscanf(mt, "%d", &maxTokens); err == nil && n == 1 && maxTokens > 0 {
+		}
+	}
 
 	reqBody, _ := json.Marshal(map[string]interface{}{
-		"model":       modelName,
-		"messages":    messages,
-		"max_tokens":  2048,
-		"temperature": 0.4,
+		"model":                modelName,
+		"messages":             messages,
+		"max_tokens":           maxTokens,
+		"temperature":          0.4,
+		"chat_template_kwargs": map[string]bool{"thinking": false},
 	})
 
 	endpointURL := strings.TrimSuffix(url, "/")

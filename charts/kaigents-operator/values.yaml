@@ -10,12 +10,12 @@ replicaCount: 1
 image:
   repository: harbor.ai-agents.private/kaigents/kaigents-operator
   pullPolicy: IfNotPresent
-  tag: "v1.0.0-retail"
+  tag: "v1.4.0-scoped-creds"
 
 runnerImage:
   repository: harbor.ai-agents.private/kaigents/kaigents-runner
   pullPolicy: IfNotPresent
-  tag: "v1.0.0-retail"
+  tag: "v1.2.0-outputs-cm"
 
 temporalAdapter:
   url: "http://kaigents-temporal-adapter.kaigents.svc.cluster.local:8080"

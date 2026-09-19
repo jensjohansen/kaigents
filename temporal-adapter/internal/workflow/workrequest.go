@@ -98,6 +98,7 @@ func WorkRequestWorkflow(ctx workflow.Context, input WorkRequestInput) (WorkRequ
 
 	stepIdx := 0
 	reworkCount := 0
+	var previousOutput string
 
 	for stepIdx < len(input.Steps) {
 		step := input.Steps[stepIdx]
@@ -105,12 +106,18 @@ func WorkRequestWorkflow(ctx workflow.Context, input WorkRequestInput) (WorkRequ
 		state.UpdatedAt = workflow.Now(ctx)
 		logger.Info("Executing WorkItem", "step", step.StepName, "workItemId", step.WorkItemID)
 
+		prompt := step.Prompt
+		if stepIdx > 0 && previousOutput != "" {
+			prompt = fmt.Sprintf("Previous step output (%s):\n%s\n\n---\n\n%s",
+				input.Steps[stepIdx-1].StepName, previousOutput, prompt)
+		}
+
 		var result activity.WorkItemResult
 		err := workflow.ExecuteActivity(actCtx, activity.ExecuteWorkItem, activity.WorkItemInput{
 			WorkItemID:       step.WorkItemID,
 			StepName:         step.StepName,
 			AgentName:        step.AgentName,
-			Prompt:           step.Prompt,
+			Prompt:           prompt,
 			SystemPrompt:     step.SystemPrompt,
 			ModelEndpointURL: step.ModelEndpointURL,
 			ModelName:        step.ModelName,
@@ -129,6 +136,7 @@ func WorkRequestWorkflow(ctx workflow.Context, input WorkRequestInput) (WorkRequ
 
 		state.Results = append(state.Results, result)
 		state.UpdatedAt = workflow.Now(ctx)
+		previousOutput = result.Output
 
 		if step.RequiresGate {
 			state.Phase = "WaitingForApproval"

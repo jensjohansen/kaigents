@@ -104,4 +104,10 @@ rules:
       - tasks/status
       - processes/status
     verbs: ["get", "update", "patch"]
+  # Runner writes "{run-name}-outputs" ConfigMaps so run_controller.go can
+  # copy the final step output into Run.status.outputs.
+  - apiGroups: [""]
+    resources:
+      - configmaps
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
 {{- end -}}

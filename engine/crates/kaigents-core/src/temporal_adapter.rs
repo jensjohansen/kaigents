@@ -50,6 +50,19 @@ pub struct StartWorkRequestRequest {
     pub steps: Vec<WorkItemDef>,
 }
 
+/// Outcome of a single WorkItem execution, as reported by the adapter.
+/// Mirrors temporal-adapter/internal/activity.WorkItemResult.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkItemResult {
+    #[serde(rename = "workItemId")]
+    pub work_item_id: String,
+    pub status: String,
+    #[serde(default)]
+    pub output: String,
+    #[serde(rename = "errorMsg", default)]
+    pub error_msg: String,
+}
+
 /// Query response from `GET /v1/workrequests/{id}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkRequestState {
@@ -60,6 +73,8 @@ pub struct WorkRequestState {
     pub current_step: Option<String>,
     #[serde(rename = "reworkCount")]
     pub rework_count: u32,
+    #[serde(default)]
+    pub results: Vec<WorkItemResult>,
     pub message: Option<String>,
 }
 

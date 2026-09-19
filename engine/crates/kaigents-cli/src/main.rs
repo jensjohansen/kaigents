@@ -738,6 +738,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     .with_label_values(&[&target_kind, "succeeded"])
                                     .inc();
                                 run_timer.observe_duration();
+
+                                // Write the final step's output into a ConfigMap named
+                                // "{run_name}-outputs" so the operator's Run controller
+                                // (run_controller.go: req.Name + "-outputs") copies it into
+                                // Run.status.outputs for callers to read back.
+                                if let Some(final_result) = state.results.last() {
+                                    let cm_name = format!("{}-outputs", contract.run_name);
+                                    let cm_yaml = serde_json::json!({
+                                        "apiVersion": "v1",
+                                        "kind": "ConfigMap",
+                                        "metadata": {
+                                            "name": cm_name,
+                                            "namespace": ns,
+                                        },
+                                        "data": {
+                                            "output": final_result.output,
+                                            "stepName": final_result.work_item_id,
+                                        },
+                                    });
+                                    let cm_api: kube::Api<k8s_openapi::api::core::v1::ConfigMap> =
+                                        kube::Api::namespaced(client.clone(), ns);
+                                    let patch = kube::api::Patch::Apply(&cm_yaml);
+                                    let params =
+                                        kube::api::PatchParams::apply("kaigents-cli").force();
+                                    if let Err(e) = cm_api.patch(&cm_name, &params, &patch).await {
+                                        warn!("Failed to write outputs ConfigMap {}: {}", cm_name, e);
+                                    }
+                                } else {
+                                    warn!("Run succeeded but WorkRequestState.results was empty — no output ConfigMap written");
+                                }
+
                                 break;
                             }
                             if state.phase == "Failed" {
