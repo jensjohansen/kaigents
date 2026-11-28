@@ -44,12 +44,16 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&MCPServerList{},
 		&ModelEndpoint{},
 		&ModelEndpointList{},
+		&ModelPool{},
+		&ModelPoolList{},
 		&Task{},
 		&TaskList{},
 		&Process{},
 		&ProcessList{},
 		&MemoryPolicy{},
 		&MemoryPolicyList{},
+		&Skill{},
+		&SkillList{},
 	)
 
 	metav1.AddToGroupVersion(scheme, GroupVersion)

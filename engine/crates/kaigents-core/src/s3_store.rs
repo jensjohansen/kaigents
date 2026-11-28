@@ -5,12 +5,18 @@
 //! Copyright (c) 2026 John K Johansen
 //! License: MIT (see LICENSE)
 
-use crate::artifacts::{Artifact, ArtifactMetadata, ArtifactStorageRef, ArtifactStore};
+use crate::artifacts::{
+    Artifact, ArtifactId, ArtifactKind, ArtifactMetadata, ArtifactStorageRef, ArtifactStore,
+};
+use crate::file_backed::StoredArtifactRecord;
+use crate::run_id::RunId;
 use aws_config::meta::region::RegionProviderChain;
 use aws_sdk_s3::config::Credentials;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::Client;
-use std::time::Duration;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// S3Config holds connection details for S3-compatible storage.
 #[derive(Debug, Clone)]
@@ -47,6 +53,8 @@ pub struct S3ArtifactStore {
 
 impl S3ArtifactStore {
     pub async fn new(cfg: &S3Config) -> Self {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
         let region_provider =
             RegionProviderChain::first_try(aws_sdk_s3::config::Region::new(cfg.region.clone()));
 
@@ -79,6 +87,69 @@ impl S3ArtifactStore {
             client,
             bucket: cfg.bucket.clone(),
         }
+    }
+
+    /// store_bytes matches the FileArtifactStore interface for use in the runner.
+    /// Stores artifact bytes in S3 and returns the artifact + index record.
+    pub async fn store_bytes(
+        &self,
+        run_id: RunId,
+        name: String,
+        kind: ArtifactKind,
+        mime_type: String,
+        bytes: Vec<u8>,
+        metadata: HashMap<String, String>,
+    ) -> Result<(Artifact, StoredArtifactRecord), String> {
+        let id = ArtifactId::new();
+        let created_at_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let checksum_sha256 = format!("{:x}", Sha256::digest(&bytes));
+        let key = format!("{}/{}", run_id.as_uuid(), name);
+
+        self.client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(&key)
+            .body(bytes.clone().into())
+            .content_type(&mime_type)
+            .send()
+            .await
+            .map_err(|e| format!("S3 put_object failed: {}", e))?;
+
+        let storage_ref = ArtifactStorageRef::ObjectStore {
+            bucket: self.bucket.clone(),
+            key: key.clone(),
+        };
+
+        let artifact = Artifact {
+            id: id.clone(),
+            run_id: run_id.clone(),
+            name: name.clone(),
+            kind: kind.clone(),
+            mime_type: mime_type.clone(),
+            size_bytes: Some(bytes.len() as u64),
+            checksum_sha256: Some(checksum_sha256.clone()),
+            storage_ref,
+            created_at_ms,
+            metadata: metadata.clone(),
+        };
+
+        let record = StoredArtifactRecord {
+            id,
+            run_id,
+            name,
+            kind,
+            mime_type,
+            size_bytes: bytes.len() as u64,
+            checksum_sha256,
+            created_at_ms,
+            metadata,
+            blob_path: format!("s3://{}/{}", self.bucket, key),
+        };
+
+        Ok((artifact, record))
     }
 }
 
