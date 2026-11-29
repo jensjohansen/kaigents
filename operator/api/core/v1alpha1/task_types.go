@@ -20,6 +20,8 @@ type TaskSpec struct {
 	Prompt string `json:"prompt,omitempty"`
 	// RequiresGate indicates if this task requires human approval before proceeding.
 	RequiresGate bool `json:"requiresGate,omitempty"`
+	// SkillRef references a Skill resource that provides methodology for this task.
+	SkillRef string `json:"skillRef,omitempty"`
 	// Metadata contains arbitrary key-value pairs for the task.
 	Metadata map[string]string `json:"metadata,omitempty"`
 }

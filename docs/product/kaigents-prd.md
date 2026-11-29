@@ -185,6 +185,7 @@ Positioning note:
   - agent definitions and configurations
   - tool integrations (including MCP servers)
   - executions/runs and results
+  - skills (reusable methodology bundles)
 - Support explicit lifecycle operations:
   - create/update
   - disable/enable
@@ -198,6 +199,10 @@ MVP resource model (minimum):
 - Run (execution request + status)
 - Artifact references associated with a run
 - Model endpoint reference (configuration/discovery target)
+
+Additional resource model (post-MVP, introduced in Milestone 13):
+
+- Skill definition (reusable methodology bundle with model affinity, required tools, quality gates, context budget)
 
  Product domain model (authoritative terminology):
 
@@ -345,8 +350,36 @@ Run timeline UX requirements:
   - The platform must own the context window, assembling a budget-fitted context for every model call.
   - Support summarization, compression, hierarchical demotion, and work decomposition to fit models with different context window sizes. Nothing is ever truncated or dropped — if the context cannot fit through selection, compression, and demotion alone, the Context Manager decomposes the work into multiple model calls, each receiving the relevant slice for its sub-task.
   - Support context-aware model selection ("right model at the right time") as part of execution routing.
+- Support skills as a first-class platform capability:
+  - Reusable, declarative methodology bundles (Skill CRDs) that improve process adherence for local models
+  - Model affinity per skill, integrating with the platform's model routing policy
+  - Quality gates declared by skills, checked post-execution
+  - Skills are the methodology layer of managed AI teams — a pre-trained team ships with skills as part of the commercial offering
 
-### 6.8 Project lifecycle and artifact organization
+### 6.8 Skills (process adherence)
+
+- Support a **Skill** custom resource that defines reusable, domain-specific task methodology:
+  - A structured instruction body (the methodology: steps, output format, quality criteria, common mistakes to avoid)
+  - Trigger phrases or conditions indicating when the skill applies
+  - Model affinity — preferred model class (e.g., reasoning, coding, general) that feeds into routing policy
+  - Required tools — MCP tools the skill expects to be available
+  - Context budget — maximum tokens the skill body should consume in the model's context window
+  - Quality gates — automated checks declared by the skill that validate output post-execution
+  - Optional routed references — additional detail documents loaded on demand by the Context Manager
+- Support **Task → Skill** binding via `skillRef` on Task definitions, injecting methodology for that step
+- Support **Agent → Skill** binding via `defaultSkillRef` on Agent definitions, used when a Task does not specify its own skill
+- The operator must resolve Skill references during Run reconciliation and inject the skill body into the ExecutionContract
+- The Context Manager must treat the skill body as a **Core-tier** context item, budget-fitted alongside system prompts and task state
+- The runner must check skill-declared quality gates after model execution and emit results to the run timeline
+- Skill content must be validated by a **Rust-native validator** (no Python in core — ITD-12):
+  - Maximum body size: 8,000 bytes (tuned for Qwen-class models — longer instruction blocks degrade attention)
+  - Maximum line count: 200 lines
+  - Required fields: name (kebab-case slug), description (max 250 characters)
+  - Model affinity must be a recognized class
+- Skills are versioned Kubernetes resources, manageable via CRD/GitOps, CLI, and dashboard
+- A **validation-to-skill promotion rule**: a methodology is promoted to a skill after 3–5 successful executions unchanged. The run timeline provides the audit trail.
+
+### 6.9 Project lifecycle and artifact organization
 
 - Kaigents must provide a **Project** concept that groups multiple Runs across lifecycle stages (e.g., define → research → PRD → tech design → plan → build → launch → finalize).
 - A Project must support:
@@ -406,7 +439,7 @@ MVP tenancy assumption:
 
 Kaigents is composed of:
 
-- **Control plane**: defines and manages agents, tools, and runs.
+- **Control plane**: defines and manages agents, tools, runs, and skills.
 - **Execution engine**: performs agent runtime execution and workflow orchestration.
 - **Tool plane**: manages tool servers and invocation.
 - **Model serving plane**: integrates with model servers and enforces routing/policy.
@@ -510,6 +543,24 @@ Acceptance criteria:
 
 - Operators can diagnose failures via UI without needing direct DB access.
 
+### Milestone 13: Skills Subsystem (process adherence for local models)
+
+- Skill CRD: declarative methodology bundles with model affinity, required tools, quality gates, and context budget
+- Task → Skill binding via `skillRef`; Agent → Skill binding via `defaultSkillRef`
+- Operator resolves Skill references and injects skill body into ExecutionContract
+- Context Manager treats skill body as Core-tier context, budget-fitted
+- Runner checks skill-declared quality gates post-execution
+- Rust-native skill validator (ITD-12 compliance)
+- First skills: `kai-research`, `kai-plan`, `kai-review` for the Sovereign Research Agent Team
+
+Acceptance criteria:
+
+- A Skill CRD can be applied via GitOps and validated by the operator.
+- A Task with `skillRef` produces a run where the skill body is visible in the context assembly event on the run timeline.
+- A Qwen3.6-35B-A3B model executing a skill produces structured output matching the skill's declared output format.
+- Skill-declared quality gates are checked and results emitted to the run timeline.
+- A weaker model (Qwen3.6) executing a skill produces output of comparable or better quality than the same model without the skill (process adherence validation).
+
 ## 11. Success Metrics
 
 - **Time to first successful run** after installation.
@@ -517,6 +568,8 @@ Acceptance criteria:
 - **Mean time to diagnose (MTTD)** for run failures.
 - **Cost efficiency**: work completed per unit compute cost (with emphasis on AMD efficiency story).
 - **Adoption**: number of active users/teams and number of active agents.
+- **Process adherence**: quality improvement when skills are applied vs. without skills (measured by quality gate pass rate and output structure compliance).
+- **Skill coverage**: number of validated skills per managed AI team.
 
 ## 12. Risks and Mitigations
 
@@ -531,6 +584,9 @@ Acceptance criteria:
 
 - **Telemetry overload / missing correlations**
   - Mitigation: standardize run events and OTel trace context propagation from day one.
+
+- **Skill quality degradation with model updates**
+  - Mitigation: skill evals validated against current models; CI checks catch regressions when model weights change; validation-to-skill promotion rule prevents unproven methodology from becoming skills.
 
 ## 13. Deferred decisions (post-MVP)
 

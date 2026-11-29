@@ -1,0 +1,65 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-research
+  namespace: kaigents
+spec:
+  name: kai-research
+  description: Structured web research with source triage and synthesized findings
+  modelClass: general
+  contextBudget: 1500
+  triggers:
+    - "research"
+    - "investigate"
+    - "find information about"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-sources
+      check: "contains:## Sources"
+    - name: minimum-depth
+      check: "min_length:200"
+  body: |
+    ## Skill: kai-research
+    You are executing a structured research task. Follow these steps exactly.
+
+    ### Steps
+    1. **Search**: Use the web search tool with the topic as query. Retrieve the top 5 results.
+    2. **Triage**: For each result, assess credibility:
+       - Priority: official documentation, academic papers, reputable sources
+       - Exclude: marketing pages, opinion blogs without citations
+    3. **Read**: Use the URL read tool on the top 3 triaged sources.
+    4. **Extract**: From each source, extract:
+       - Key facts relevant to the topic
+       - Definitions and terminology
+       - Quantitative data (numbers, percentages, dates)
+    5. **Synthesize**: Combine findings into a structured summary.
+
+    ### Output Format
+    Produce a markdown document with these sections:
+    ```
+    # Research: [Topic]
+
+    ## Summary
+    [2-3 paragraph synthesis of findings]
+
+    ## Key Findings
+    - [Finding 1 with source reference]
+    - [Finding 2 with source reference]
+    - [Finding 3 with source reference]
+
+    ## Sources
+    1. [Title](URL) — [credibility note]
+    2. [Title](URL) — [credibility note]
+    3. [Title](URL) — [credibility note]
+    ```
+
+    ### Common Mistakes to Avoid
+    - Do not invent facts not present in sources
+    - Do not skip the Sources section
+    - Do not include more than 3 paragraphs in Summary
+    - Do not use first person ("I found...")
+    - Always cite the source URL for each finding

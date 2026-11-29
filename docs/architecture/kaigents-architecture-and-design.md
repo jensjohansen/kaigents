@@ -226,6 +226,86 @@ Operational requirement:
 
 - Any RAG evidence included in a run should be reflected in the run timeline (what was retrieved, from where, and how it influenced outputs) to support traceability.
 
+## 7a. Skills (process adherence layer)
+
+Skills are a first-class platform capability that injects domain-specific task methodology into agent execution. They sit between the Process (what to do) and the Model (the engine), telling the model *how to approach the task*.
+
+### Problem solved
+
+Local models (Qwen3.6-35B-A3B, Qwen3-Coder-30B-A3B) are strong at following structured instructions but weaker at inventing methodology from open-ended prompts. Empirical testing showed that a weaker model executing a well-structured methodology outperforms a stronger model improvising. Skills are the bridge that makes local models viable for complex tasks.
+
+### Architecture
+
+```mermaid
+graph TD
+    PROC[Process CRD] -->|contains step| TASK[Task CRD]
+    TASK -->|skillRef| SKILL[Skill CRD]
+    AGENT[Agent CRD] -->|defaultSkillRef| SKILL
+    SKILL -->|body injected into| EC[ExecutionContract]
+    SKILL -->|modelClass feeds| RP[RoutingPolicy]
+    SKILL -->|qualityGates checked by| RUNNER[Runner post-execution]
+    EC -->|skillBody as Core-tier| CM[Context Manager]
+    CM -->|budget-fitted context| MODEL[Qwen3.6 / Qwen3-Coder via Lemonade]
+    SKILL -->|requiredTools provisioned via| KMCP[kmcp tool plane]
+    RUNNER -->|gate results to| TIMELINE[Run Timeline]
+```
+
+### Skill CRD specification
+
+A `Skill` custom resource contains:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `spec.name` | string | Kebab-case slug (e.g., `kai-research`) |
+| `spec.description` | string | Human-readable description (max 250 chars) |
+| `spec.body` | string | The methodology instruction body (max 8,000 bytes / 200 lines) |
+| `spec.triggers` | []string | Phrases/conditions indicating when the skill applies |
+| `spec.modelClass` | string | Preferred model class: `reasoning`, `coding`, `general` |
+| `spec.requiredTools` | []string | MCP tool names the skill expects |
+| `spec.contextBudget` | int32 | Max tokens the skill body should consume in context |
+| `spec.qualityGates` | []QualityGate | Automated checks declared by the skill |
+| `spec.references` | map[string]string | Optional routed detail docs (loaded on demand) |
+
+### Resolution flow
+
+1. **Run creation**: A Run targets a Process (or Agent directly).
+2. **Operator resolution**: The run controller resolves Process → Task → Agent, and now also Task → Skill (via `skillRef`) or Agent → Skill (via `defaultSkillRef`).
+3. **Contract assembly**: The skill body is injected into the `ExecutionContract` as `skillBody`; the skill's `modelClass` is injected as `skillModelClass`.
+4. **Model routing**: The `skillModelClass` feeds into the existing `RoutingPolicy` / Context Manager model selection, so the right Qwen variant is chosen.
+5. **Context assembly**: The Context Manager treats `skillBody` as a Core-tier context item (highest priority, alongside system prompt and task state), budget-fitted to the model's context window.
+6. **Execution**: The model (Qwen3.6 or Qwen3-Coder) receives the skill body as structured context and executes the task following the methodology.
+7. **Quality gates**: After model execution, the runner checks each skill-declared quality gate and emits results to the run timeline as `SkillGateChecked` events.
+
+### Context Manager integration
+
+The skill body is injected as a `ContextItem` with `tier: Core`, placed after the system prompt and before task state in the context assembly order. This ensures:
+- The skill body is never dropped by budget truncation (Core items are preserved).
+- The skill body is fitted to the model's context budget alongside other Core items.
+- If the skill body alone exceeds the model's context window, the Context Manager's `Summarize` or `WorkDecomposition` strategy applies (the skill is compressed or split, not silently dropped).
+
+### Validation
+
+Skill content is validated by a Rust-native validator (ITD-12 compliance — no Python):
+- Body size: max 8,000 bytes (tuned for Qwen-class models)
+- Line count: max 200 lines
+- Name: kebab-case slug
+- Description: max 250 characters
+- Model class: must be a recognized value
+- Quality gates: each must have a name and check expression
+
+### Relationship to existing layers
+
+| Layer | Question it answers | Entity |
+|-------|-------------------|--------|
+| **Process** | What steps to run in what order | Process CRD |
+| **Skill** | How to approach each step | Skill CRD |
+| **Agent** | Who runs the step and with what tools | Agent CRD |
+| **Persona** | What style/tone to use | (future) |
+| **MCP** | What tools are available | Tool/MCPServer CRDs |
+| **Model** | Which engine to use | ModelEndpoint CRD |
+
+Skills are distinct from Personas (style, not method) and from Processes (structure, not approach). A Process says "do research then plan then review"; a Skill says "here's how to do research well."
+
 ## 8. Tenancy and isolation (MVP)
 
 - MVP isolation model: **namespace per team**.

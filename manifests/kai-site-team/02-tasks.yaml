@@ -1,0 +1,107 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Task
+metadata:
+  name: kai-site-input-task
+  namespace: kaigents
+spec:
+  agentName: kai-site-input-agent
+  prompt: |
+    Generate a structured site input document from the following brief:
+
+    {{input}}
+
+    Follow the kai-site-input skill methodology exactly:
+    1. Research competitors, audience, market data using web search
+    2. Expand the brief into a complete structured input with all fields
+    3. Include domain, site type, product description, target audience,
+       cross-linking, brand voice, accessibility, special features,
+       competitor context, and pricing
+    4. Note any assumptions made
+
+    Produce a complete Site Input document.
+  requiresGate: false
+  skillRef: kai-site-input
+---
+apiVersion: core.kaigents.io/v1alpha1
+kind: Task
+metadata:
+  name: kai-site-spec-task
+  namespace: kaigents
+spec:
+  agentName: kai-site-spec-agent
+  prompt: |
+    Produce a structured website specification for the following site request:
+
+    {{input}}
+
+    Follow the kai-site-spec skill methodology exactly:
+    1. Research competitors, audience pain points, and market data using web search
+    2. Define site architecture (routes, components, navigation)
+    3. Define design system (colors, typography, spacing, accessibility)
+    4. Define content strategy (per-page headline direction, key messages, CTAs)
+    5. Define SEO strategy (keywords, internal/external links, structured data)
+    6. Define brand voice (personality, tone, POV, language preferences)
+
+    Produce a complete Site Specification document with all required sections.
+  requiresGate: false
+  skillRef: kai-site-spec
+---
+apiVersion: core.kaigents.io/v1alpha1
+kind: Task
+metadata:
+  name: kai-site-build-task
+  namespace: kaigents
+spec:
+  agentName: kai-site-builder
+  prompt: |
+    Build a complete Next.js 14 website based on the following specification:
+
+    {{input}}
+
+    Follow the kai-site-build skill methodology exactly:
+    1. Research the product, competitors, and audience using web search
+    2. Plan the site architecture (routes, components, design system, SEO)
+    3. Generate all files as structured markdown with ## File: headers
+    4. Ensure all content follows anti-AI-slop rules
+    5. Ensure WCAG 2.1 AA accessibility compliance
+    6. Include complete SEO infrastructure (sitemap, robots, JSON-LD, metadata)
+    7. Self-review before outputting
+
+    Produce a complete Site Build document with the Site Plan, Research Notes,
+    all file sections, and Sources.
+  requiresGate: false
+  skillRef: kai-site-build
+---
+apiVersion: core.kaigents.io/v1alpha1
+kind: Task
+metadata:
+  name: kai-site-review-task
+  namespace: kaigents
+spec:
+  agentName: kai-site-reviewer
+  prompt: |
+    Review the website build output against these criteria:
+
+    1. REQUIRED FILES: app/layout.tsx, app/page.tsx, app/globals.css,
+       app/sitemap.ts, app/robots.ts, vercel.json, package.json,
+       tsconfig.json, tailwind.config.ts, postcss.config.js,
+       .eslintrc.json, .gitignore
+    2. NO AI-TELL PHRASES: Check all text content for banned phrases
+       (delve into, it's worth noting, unlock the power, tapestry,
+       seamless, robust, leverage the, etc.)
+    3. ACCESSIBILITY: 18px base font, focus-visible styles, ARIA labels,
+       semantic HTML, alt text, responsive breakpoints
+    4. SEO: Per-page metadata, OpenGraph, Twitter cards, canonical URLs,
+       JSON-LD structured data, metadataBase in layout
+    5. CODE QUALITY: TypeScript types, proper imports, will build with
+       npm install && npm run build
+    6. CONTENT QUALITY: Specific to the product, human-voiced, no generic
+       copy, no placeholder text
+    7. CROSS-LINKING: All specified cross-links to ecosystem sites present
+
+    Site build output to review:
+    {{input}}
+
+    Issue PASS, NEEDS_REVISION (with specific fixes per file), or FAIL.
+  requiresGate: false
+  skillRef: kai-site-review

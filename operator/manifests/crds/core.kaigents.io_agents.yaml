@@ -65,6 +65,9 @@ spec:
                   description: Explicit allowlist of tool names permitted at invocation time. If non-empty, any tool not in this list will block execution and set the Run to Failed.
                   items:
                     type: string
+                defaultSkillRef:
+                  type: string
+                  description: Name of the Skill resource used when a Task does not specify its own skillRef.
                 routing:
                   type: object
                   properties:

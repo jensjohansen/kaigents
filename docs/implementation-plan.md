@@ -293,6 +293,50 @@ Focus:
 - Conflict detection (opposition vs. duplication — requires semantic opposition analysis).
 - Full package lifecycle management (install/update/remove as CRD operations — deferred to post-POC).
 
+### Milestone 13: Skills Subsystem — Process Adherence for Local Models
+
+*Design basis: ITD-21, `docs/architecture/kaigents-architecture-and-design.md` Section 7a, `docs/product/domain-model.md` Section 3b*
+
+Focus:
+- **Skill CRD**: A new custom resource (`Skill`) that defines reusable, domain-specific task methodology — the *how* of approaching a task.
+- **Task → Skill binding**: Tasks gain a `skillRef` field; Agents gain a `defaultSkillRef` field. The operator resolves these during Run reconciliation and injects the skill body into the `ExecutionContract`.
+- **Context Manager integration**: The skill body is injected as a Core-tier context item, budget-fitted alongside system prompts and task state. The skill's `modelClass` feeds into `RoutingPolicy` for model selection.
+- **Quality gates**: Skills declare quality gates checked post-execution by the runner. Results emitted to the run timeline as `SkillGateChecked` events.
+- **Rust-native validation**: Skill content validated by a Rust validator (ITD-12 compliance). Max 8,000 bytes / 200 lines body, kebab-case name, max 250-char description, recognized model class.
+- **First skills**: `kai-research` (structured web research with source triage), `kai-plan` (turn research into actionable plan), `kai-review` (quality review against declared criteria). These serve the Phase 0 Sovereign Research Agent Team.
+
+**Why this milestone exists:**
+
+Empirical testing showed that a weaker model (GLM 5.2) executing a well-structured run-book outperformed a stronger model improvising from an open-ended prompt — better process adherence, better quality, 3x fewer tokens. Skills are the platform mechanism that captures this advantage: pre-computed methodology injected as structured context, making local Qwen models viable for complex tasks without cloud dependency.
+
+**Architecture changes:**
+- New `Skill` CRD (Go types in `operator/api/core/v1alpha1/skill_types.go`, CRD manifest in `operator/manifests/crds/core.kaigents.io_skills.yaml`).
+- `TaskSpec` gains `skillRef` field (`operator/api/core/v1alpha1/task_types.go`).
+- `AgentSpec` gains `defaultSkillRef` field (`operator/api/core/v1alpha1/agent_types.go`).
+- `ExecutionContract` gains `skillBody` and `skillModelClass` fields (both Go and Rust sides).
+- Run controller resolves Task → Skill (or Agent → defaultSkillRef → Skill) and injects into contract.
+- New `SkillReconciler` in `operator/internal/controllers/skill_controller.go` — validates skill content on apply.
+- Rust `SkillSpec` type in `engine/crates/kaigents-core/src/resources.rs`.
+- Context Manager injects `skillBody` as Core-tier `ContextItem`.
+- Runner checks skill quality gates post-execution, emits `SkillGateChecked` timeline events.
+- CLI gains `kaigents skill` subcommands (list, apply, validate, inspect).
+
+**Build order:**
+1. **13A**: Skill CRD (Go types + CRD manifest + controller + Rust types)
+2. **13B**: Task/Agent spec extensions (`skillRef`, `defaultSkillRef`) + ExecutionContract extension
+3. **13C**: Run controller resolution (Task → Skill → inject into contract)
+4. **13D**: Context Manager integration (skill body as Core-tier context item)
+5. **13E**: Runner quality gate checking + timeline events
+6. **13F**: CLI skill subcommands
+7. **13G**: First skills (`kai-research`, `kai-plan`, `kai-review`) + end-to-end test
+
+**Acceptance criteria:**
+- [ ] A Skill CRD can be applied via GitOps and validated by the operator.
+- [ ] A Task with `skillRef` produces a run where the skill body is visible in the `ContextAssembled` event on the run timeline.
+- [ ] A Qwen3.6-35B-A3B model executing a skill produces structured output matching the skill's declared output format.
+- [ ] Skill-declared quality gates are checked and `SkillGateChecked` events emitted to the run timeline.
+- [ ] A weaker model (Qwen3.6) executing a skill produces output of comparable or better quality than the same model without the skill.
+
 **Build order**:
 1. **Workstream B** (schema): Add provenance fields to Episode/Hypothesis structs; extend MemoryPolicy with `source_priority`; update RethinkDB table schemas.
 2. **Workstream A** (tooling): Build export/import CLI; define `.kgpkg` format; implement manifest validation.
@@ -999,6 +1043,250 @@ completely to the PRD, tech design, and implementation plan.
   `consolidate_run_memory` inserts `consolidated_from` temporal edges
   linking episodes to their source memories. As-of queries,
   edge invalidation, and recursive graph traversal all implemented.
-  4 new NebulaGraph unreachable tests. Total: 71 tests, 0 failures,
-  0 warnings, both default and rethinkdb builds.
+   4 new NebulaGraph unreachable tests. Total: 71 tests, 0 failures,
+   0 warnings, both default and rethinkdb builds.
+
+---
+
+## Parking Lot (Unplanned / Future)
+
+Items identified as needed but not scheduled in any milestone phase.
+
+### PL-1: ModelConnector abstraction (indirection layer over ModelEndpoint)
+
+**Problem:** `ModelEndpointSpec` is a flat record — a direct URL + model name
++ provider string. Agents reference it via `modelEndpointRef: "qwen3-6-35b"`.
+There is no indirection layer. If you change the underlying inference backend
+(URL, model name, provider), you must update every Agent/Run that references it.
+Agents are tightly coupled to specific inference backends.
+
+**Symptom:** Upgrading a model (e.g. swapping Qwen3-Coder for Qwen3.8-27B on
+llai03) breaks agents. The ModelEndpoint CRD must be deleted and recreated with
+a new name, and all Agents referencing the old name must be patched.
+
+**Proposed design:**
+```
+ModelConnector (pool of named connectors with criteria) → ModelEndpoint (backend instances) → Agent (selects by criteria, not URL)
+```
+
+- **ModelConnector CRD**: A named pool of connectors with selection criteria
+  (model size class, reasoning/tool-use/vision support, coding focus, local vs
+  remote). Agents reference connectors by name, not URLs.
+- **ModelEndpoint**: Represents a concrete backend instance (URL, model,
+  provider). Multiple endpoints can feed into one connector.
+- **Agent routing**: Instead of `modelEndpointRef: "qwen3-6-35b"`, the Agent
+  specifies preferred criteria (e.g., "35B-class, reasoning, local"). The
+  platform resolves to an available connector endpoint.
+- **Upgrade path**: Swap the underlying ModelEndpoint URL/model behind the
+  connector name. No Agent changes needed.
+
+**Scope:** New CRD (ModelConnector), extension to Agent spec (criteria-based
+selection), operator logic for connector→endpoint resolution, Run controller
+updates to use connector resolution.
+
+**Priority:** Medium-high. Blocks safe model upgrades without downtime.
+
+### PL-2: ModelPool CRD (model selection policy + fallback)
+
+**Problem:** ModelEndpoint defines a single model per Runner replica. There is no
+mechanism to declare a pool of available models, select among them, or fail over
+when one is unavailable.
+
+**Proposed design:**
+```yaml
+apiVersion: core.kaigents.io/v1alpha1
+kind: ModelPool
+metadata:
+  name: primary-pool
+spec:
+  models:
+    - name: qwen3.6-35b-mtp
+      endpointRef: qwen3-6-mtp-endpoint
+      priority: 1
+    - name: qwen3.8-27b
+      endpointRef: qwen3-8-endpoint
+      priority: 2
+    - name: qwen3.6-35b-base
+      endpointRef: qwen3-6-base-endpoint
+      priority: 3
+  selectionPolicy:
+    strategy: load-balanced   # or: priority, round-robin, cost-optimized
+    fallback: upgrade         # on error, try lower-priority model
+```
+
+- **ModelPool CRD**: Declares a set of available models with priorities and a
+  selection strategy. Connectors (PL-1) reference a ModelPool by name.
+- **Selection strategies**: `priority` (highest priority first), `load-balanced`
+  (distribute across models), `round-robin`, `cost-optimized` (prefer cheapest).
+- **Fallback policy**: On inference error, automatically try the next lower-priority
+  model. Enables graceful degradation without agent changes.
+- **Runner integration**: Runner selects an endpoint from the pool at runtime instead
+  of loading a single hardcoded model.
+
+**Scope:** New CRD (ModelPool), Runner model selection logic, Operator reconciler for
+pool status (available/available_count/failed).
+
+**Priority:** Medium. Enables multi-model operation and automatic failover.
+
+### PL-3: Runner hot model swap / rolling rollout support
+
+**Problem:** Runner pods currently load their model at startup. Swapping models
+requires pod restart, causing downtime for that replica's traffic.
+
+**Proposed design:**
+- **Hot model swap**: Runner watches a ConfigMap or volume mount for model config
+  changes. On change, unloads the old model from GPU memory, loads the new one,
+  and becomes ready — all without pod restart.
+- **Rolling rollout fallback**: If hot swap is not supported, ensure Runner Deployment
+  uses K8s rolling update strategy (`maxUnavailable: 1`, `maxSurge: 1`) so replicas
+  are replaced gradually, maintaining capacity.
+
+**Scope:** Update Runner (model loading lifecycle), Deployment manifest for rolling
+strategy config.
+
+**Priority:** Low-medium. Improves deployment UX and reduces downtime during model
+swaps.
+
+### PL-4: Per-model readiness probe on Runner
+
+**Problem:** Current health checks (if any) are process-level (is the pod running?).
+A Runner pod can be running while the model is still loading, crashed, or in a
+bad state. K8s routes traffic to unhealthy replicas.
+
+**Proposed design:**
+- **Liveness** (`GET /health/live`): Is the process alive? (OS-level check)
+- **Readiness** (`GET /health/ready`): Is the model loaded and accepting
+  requests? Returns 200 only when the model is fully initialized and can
+  respond to inference calls. Returns 503 during loading or error states.
+- K8s removes pod from Service endpoints when readiness fails, routing traffic
+  away from pods with unloaded models.
+
+**Scope:** Update Runner (add /health/live and /health/ready endpoints), Deployment
+livenessProbe and readinessProbe specs.
+
+**Priority:** Medium. Critical for multi-replica deployments and model hot-swap (PL-3).
+
+### PL-5: Inference metrics endpoint (Prometheus)
+
+**Problem:** Horizontal Pod Autoscaler (HPA) and observability require metrics beyond
+CPU/GPU utilization. For intelligent model selection and dynamic scaling, you need:
+- Inference latency (p50, p99)
+- Queue depth (pending requests)
+- GPU memory utilization (per model)
+- Model load status (loading / ready / errored)
+- Requests served / errors per model
+
+**Proposed design:**
+- Add `/metrics` endpoint to Runner (Prometheus-compatible text format).
+- Expose standard Prometheus metrics + custom ones for model-level stats.
+- If Runner proxies through vLLM, expose vLLM's `/metrics` as well and augment
+  with Runner-level metadata (model name, endpoint URL).
+- Configure Prometheus scrape config (via Operator or external prometheus.yml)
+  to collect metrics from Runner pods.
+
+**Scope:** Update Runner (add metrics endpoint or surface vLLM metrics), Prometheus
+scrape configuration, HPA metric targets (custom metrics API if needed).
+
+**Priority:** Medium. Required for HPA-driven scaling and model selection heuristics.
+
+### PL-6: KV Cache Offloading via LMCache
+
+**Problem:** Multi-turn agent conversations re-process the same prompt prefix on every Turn, burning compute and memory. Long context windows (32k–128k) exhaust node RAM.
+
+**DeepSeek insight:** 3FS demonstrated that high-speed NVMe storage can act as an extension of VRAM for storing and sharing KV caches across nodes rather than recomputing prompts. Applied to homelab: LMCache or vLLM disk-backed KV cache offloading backed by Ceph/NVMe PVCs.
+
+**Proposed design:**
+- Mount LMCache or vLLM disk offloading backend on fast local NVMe or distributed Ceph PVCs shared across inference pods
+- Configure prefix caching enabled on all inference backends (vLLM, SGLang, llama.cpp/Lemonade Server)
+- Pin static Skill playbook content to the beginning of system prompts for cache hits across agent runs
+- Impact: Reduces TTFT for multi-turn agent conversations by 40-70% on constrained memory nodes
+
+**Scope:** Inference backend config updates, PVC provisioning, prefix caching configuration, Skill playbook prefix pinning.
+
+**Priority:** High. Solves memory exhaustion and TTFT bottlenecks for long-context agent sessions.
+
+### PL-7: Prefill/Decode Disaggregation via Node Label Routing
+
+**Problem:** Every node handles both prefill (compute-bound) and decode (memory-bandwidth-bound), but these phases have fundamentally different hardware requirements. A heavy context ingestion job can stall interactive agent tool-calls on the same node.
+
+**DeepSeek insight:** DeepInfer proved that prefill and decode are bottlenecked by completely different hardware traits. Compute-heavy nodes (discrete GPU/NPU) excel at prefill; high-bandwidth unified-memory nodes (multi-channel DDR5/LPDDR5X) excel at decode.
+
+**Proposed design:**
+- Label K8s nodes with `kaigents.io/workload=compute-heavy` (discrete GPU/NPU) and `kaigents.io/workload=bandwidth-heavy` (multi-channel DDR5/LPDDR5X)
+- Configure Agent specs with `preferredEndpointTypes` that specify workload profile per Task phase
+- Use Kubernetes node affinity rules to route requests based on hardware strengths
+- Route heavy Task ingestion, large MCP tool outputs (KMCP), and document summarization to compute-heavy nodes
+- Route iterative reasoning loops, Skill quality-gate checks, and structured JSON/YAML generation to MoE models on bandwidth-heavy nodes
+
+**Scope:** Node labeling convention, Agent/Task spec extensions for workload profile routing, K8s affinity rules, Service routing configuration.
+
+**Priority:** High. Prevents context ingestion jobs from stalling interactive agent tool-calls.
+
+### PL-8: MoE Expert Routing via KaiCatalog
+
+**Problem:** Monolithic agents assign one dense model to every Task step, wasting compute on routine operations and limiting concurrency on constrained hardware.
+
+**DeepSeek insight:** MoE activates only a tiny fraction of total parameters per token; MTP generates multiple draft tokens per memory read. Small MoE models (30B total / 3B active parameters) yield near-discrete-GPU speeds at fraction of wattage.
+
+**Proposed design:**
+- Add `activeParameters` and `totalParameters` fields to KaiCatalog model registry
+- Implement KaiManager MoE routing logic: small MoE models for routine Task steps, escalation to larger dense models on quality-gate failure
+- Update ModelPool with `strategy: "moe-specialized"` for MoE-first selection with fallback
+- Deploy inference backends with MTP speculative decoding enabled (vLLM, SGLang)
+
+**Scope:** KaiCatalog schema update, KaiManager routing logic, ModelPool strategy extension, MTP-enabled inference backend config.
+
+**Priority:** Medium. Improves throughput and reduces wattage for multi-agent concurrency.
+
+### PL-9: KV Cache Quantization (FP8/q8_0)
+
+**Problem:** Long-running Temporal workflows accumulate massive context windows. KV cache bloats memory footprint, triggering OOM kills or disk swap mid-process.
+
+**DeepSeek insight:** FlashMLA and DeepGEMM proved that compressing the KV cache and using fine-grained low-precision math (FP8/INT4) yields massive speedups without degrading reasoning quality.
+
+**Proposed design:**
+- Add `kvCacheQuantization: "fp8"` field to Agent specs (default: disabled; enable when targeting memory-constrained nodes)
+- Configure inference engine deployments with `kvCacheDataType: "fp8"` or `kvCacheDataType: "q8_0"`
+- Update KaiCatalog to catalog models by MLA (Multi-Head Latent Attention) or GQA (Grouped-Query Attention) support
+- Define `quantizationProfile` in Skill CRDs — some Skills tolerate FP8, others require BF16
+- Impact: Cuts KV cache memory footprint by up to 50% for 32k–128k context windows
+
+**Scope:** Agent spec extension, inference backend config update, KaiCatalog schema, Skill CRD extension.
+
+**Priority:** Medium. Enables larger models alongside other workloads on same node.
+
+### PL-10: StatefulSet-based Agent Deployment
+
+**Problem:** Agents with session state, local browser/code sandboxes, and persistent workspaces are deployed as stateless Deployments. Pod restarts lose local filesystem state and session context.
+
+**DeepSeek insight:** DeepSeek Harness (DSH) demonstrates that native K8s primitives (StatefulSets, in-container exec liveness probes, strict NetworkPolicies) outperform heavy enterprise orchestrators for agentic workloads requiring persistent state.
+
+**Proposed design:**
+- Migrate Kaigents agent deployments from Deployments to StatefulSets for persistent session state and workspace volume claims
+- Configure in-container exec liveness probes that verify agent process health (not just HTTP)
+- Apply strict NetworkPolicies that allow inter-agent communication but block external access
+- Impact: Minimal cluster overhead, preserved local filesystem state across pod restarts, simplified GitOps management
+
+**Scope:** Deployment manifest updates (Deployments → StatefulSets), exec probe configuration, NetworkPolicy definitions, PVC provisioning for agent workspaces.
+
+**Priority:** Low. Improves reliability for stateful agents; non-blocking for stateless computation agents.
+
+### R1: DeepSeek Infrastructure Research (Ongoing)
+
+**Purpose:** Monitor DeepSeek open-source releases (FlashMLA updates, DeepEP optimizations, 3FS improvements, DeepInfer enhancements, DeepSeek Harness plugins). Evaluate when to adopt new patterns into Kaigents platform. Maintain research notes in `docs/research/deepseek-infra-kaigents.md`.
+
+**Priority:** Low. Ongoing research activity.
+
+---
+
+## DeepSeek Infrastructure Research Notes
+
+DeepSeek's open-source stack (FlashMLA, DeepEP, DeepGEMM, 3FS, DeepInfer, DeepSeek Harness) provides architectural patterns applicable to Kaigents on commodity hardware. Research paper: `docs/research/deepseek-infra-kaigents.md`.
+
+Key findings:
+- **3FS → LMCache**: Distributed NVMe KV cache offloading reduces TTFT by 40-70% for multi-turn agent conversations
+- **DeepInfer → Node Label Routing**: Prefill/decode disaggregation prevents context ingestion from blocking interactive agent tool-calls
+- **MoE + MTP**: Small MoE models for routine steps, large dense models for escalation; near-discrete-GPU speeds on unified-memory nodes
+- **FlashMLA & FP8 Quantization**: q8_0/fp8 KV cache quantization cuts memory footprint by 50% for 32k–128k context windows
+- **DeepSeek Harness → StatefulSets**: Native K8s primitives outperform enterprise AI sandbox orchestrators for agentic workloads
 

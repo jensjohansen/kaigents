@@ -1,0 +1,67 @@
+# Site Input Brief: MindTheStore.ai
+
+Domain: mindthestore.ai
+
+Product: MindTheStore.ai (MTS) is an AI-run micro-influencer business service. We help seniors, students, and underemployed people build and operate monetized micro-influencer businesses with YouTube channels and marketing/blog sites. MTS is itself an AI-run company — AI agents handle content generation, marketing, customer support, monthly reporting, and customer retention on local infrastructure.
+
+The service has a 4-tier model:
+- Freemium (Free): Email signup, one fully researched niche delivered
+- Niche ($20 for 1, $50 for 3): Additional niche research, avoiding duplicates with customer's existing niches
+- Build ($100 per gig, $200-$250 for 3 gigs): Branding, domain, Vercel deployment, marketing blog-site, 10 articles and 3 videos. MTS pays upfront then transfers ownership to customer. Includes auto-generated self-run guide for non-Operate customers.
+- Operate (Monthly fee TBD): AI agents run the entire business — content generation, marketing, support, monthly reporting, customer retention, SMS alerts, social media cross-posting
+
+All customers automatically become affiliate marketers, giving them a built-in affiliate income stream per gig.
+
+MTS is its own first gig ("Gig Zero"). Before onboarding paying customers, MTS deploys its AI skills on itself — building johnkjohansen.com, a YouTube channel, and social media accounts. John is the first avatar. This validates the full pipeline end-to-end.
+
+Target Audience:
+- Seniors (65+): Fixed income, want supplementary income, may have accessibility needs (larger fonts, clear instructions), attracted to dignified AI-assisted income
+- Students (18-25): Need flexible income around classes, tech-savvy but may lack business experience, attracted to micro-influencer lifestyle
+- Underemployed (30-55): Underutilized skills, need side income, may have professional credentials or certifications, attracted to owning a business not just a gig
+
+Cross-Linking Requirements:
+Part of a three-site ecosystem:
+1. mindthestore.ai (this site) — Service/customer site. Links to kaigents.dev as the platform technology powering MTS, and johnkjohansen.com as the Gig Zero case study.
+2. kaigents.dev — Platform/technology site. MTS links to it for technical credibility and to show the infrastructure.
+3. johnkjohansen.com — Personal brand and Gig Zero case study. MTS links to it as proof the system works.
+
+Each site links to the other two in footer and relevant content sections.
+
+Brand Voice:
+- Personality: Encouraging, practical, dignified, accessible. Not techy. Not salesy. Not hypey.
+- Tone: Warm and direct. Written for someone who might be intimidated by "AI" but is curious about income.
+- Point of view: Second person ("you") for guidance, first person plural ("we") for company statements.
+- Language: Plain English. Short sentences. No jargon without explanation. Contractions are fine.
+- Banned phrases: All standard AI-tell phrases (delve into, unlock the power, seamless, robust, leverage, game-changer, cutting-edge, revolutionary, empower, holistic, synergy, best practices, at the end of the day, when it comes to, in today's fast-paced world, in the realm of, tapestry, navigate the complexities, embark on, foster a). Also banned: "passive income" (we say "side income" instead — it's more honest), "financial freedom" (too scammy), "side hustle" (too casual).
+- Opinion: AI should work for people, not replace them. Owning a micro-influencer business is about dignity and ownership, not about getting rich quick.
+
+Accessibility Requirements:
+- WCAG 2.1 AA compliance (critical for senior audience)
+- 20px base font size (larger than typical — senior-friendly)
+- High contrast color scheme
+- Keyboard navigation
+- Plain language readability (8th grade reading level)
+- Audio version of key pages (mention as feature)
+- Clear, large CTAs with generous spacing
+
+Special Features/Pages Needed:
+- Homepage: Hero with value proposition (AI helps you build a micro-influencer business), 3 funnel entry points (Seniors, Students, Underemployed), tier overview, Gig Zero proof point
+- Funnel: Seniors (/seniors): Tailored messaging about dignified AI-assisted income on your own schedule, accessibility features, fixed-income supplement
+- Funnel: Students (/students): Tailored messaging about flexible income around classes, building a personal brand, micro-influencer lifestyle
+- Funnel: Underemployed (/underemployed): Tailored messaging about owning a business not just a gig, leveraging existing skills and credentials
+- How It Works: 4-tier model explained, what AI does vs what you do, timeline from signup to income
+- Pricing: Clear tier comparison table, what's included in each tier, no hidden fees
+- Gig Zero (/gig-zero): Case study of MTS using its own service, johnkjohansen.com as proof, real results
+- Affiliate Program: How all customers become affiliates, commission structure
+- FAQ: Common questions about AI, income, time commitment, accessibility, ownership
+- Get Started: Signup form (email for Freemium, payment for paid tiers)
+
+Competitor Context (for research):
+- Side-gig platforms (Fiverr, Upwork) — but they sell labor, not owned businesses
+- AI marketing tools (Jasper, Copy.ai) — but they're tools, not done-for-you services
+- YouTube coaching courses — but they're education, not execution
+- Affiliate marketing programs — but they don't build your brand for you
+- Key differentiation: MTS is a done-for-you service that builds AND operates your micro-influencer business using AI. Nobody else combines AI content generation with full business building and optional ongoing operation.
+
+Pricing/Model:
+4-tier model as described above. Freemium is free (email signup). Niche is $20/$50. Build is $100/$200-$250. Operate is monthly (TBD). No hidden fees. Build fee covers domain (~$12) + Vercel (free tier) + AI content generation (sovereign compute, ~$0). $88+ gross margin per Build gig.

@@ -1,0 +1,108 @@
+# File: operator/manifests/crds/core.kaigents.io_skills.yaml
+# Purpose: Defines the Skill CRD manifest for Kaigents.
+# Product/business importance: Provides the Kubernetes API schema for reusable domain methodology.
+#
+# Copyright (c) 2026 John K Johansen
+# License: MIT (see LICENSE)
+
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: skills.core.kaigents.io
+spec:
+  group: core.kaigents.io
+  scope: Namespaced
+  names:
+    plural: skills
+    singular: skill
+    kind: Skill
+    shortNames:
+      - ksk
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+          properties:
+            spec:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Kebab-case slug identifying the skill (e.g., kai-research).
+                description:
+                  type: string
+                  description: Human-readable summary (max 250 characters).
+                  maxLength: 250
+                body:
+                  type: string
+                  description: Methodology instruction text (max 8000 bytes / 200 lines).
+                triggers:
+                  type: array
+                  items:
+                    type: string
+                modelClass:
+                  type: string
+                  description: Preferred model class (reasoning, coding, general).
+                  enum:
+                    - reasoning
+                    - coding
+                    - general
+                requiredTools:
+                  type: array
+                  items:
+                    type: string
+                contextBudget:
+                  type: integer
+                  format: int32
+                  description: Max tokens the skill body should consume in context.
+                qualityGates:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                      - check
+                    properties:
+                      name:
+                        type: string
+                      check:
+                        type: string
+                references:
+                  type: object
+                  additionalProperties:
+                    type: string
+                credentialSecretRefs:
+                  type: array
+                  description: Names of Kubernetes Secrets (same namespace) whose keys are injected as env vars into the runner Job when this skill executes.
+                  items:
+                    type: string
+            status:
+              type: object
+              properties:
+                observedGeneration:
+                  type: integer
+                  format: int64
+                phase:
+                  type: string
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string

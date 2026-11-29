@@ -1,0 +1,20 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Process
+metadata:
+  name: kai-site-build-process
+  namespace: kaigents
+spec:
+  maxReworkAttempts: 2
+  steps:
+    - id: site-input
+      name: Site Input Generation
+      taskRef: kai-site-input-task
+    - id: site-spec
+      name: Site Specification
+      taskRef: kai-site-spec-task
+    - id: site-build
+      name: Site Build
+      taskRef: kai-site-build-task
+    - id: site-review
+      name: Site Review
+      taskRef: kai-site-review-task

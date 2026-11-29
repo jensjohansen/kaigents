@@ -1,0 +1,205 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: mts-article-rework
+  namespace: kaigents
+spec:
+  name: mts-article-rework
+  description: Apply requested edits to a draft, increment revision count, re-submit to the review queue
+  modelClass: coding
+  contextBudget: 4000
+  triggers:
+    - "rework article"
+    - "edit article"
+    - "revise article"
+    - "apply edits"
+    - "fix article"
+  requiredTools:
+    - read_file
+    - write_file
+    - searxng_web_search
+    - web_url_read
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-changes-summary
+      check: "contains:CHANGES MADE:"
+    - name: has-revision-count
+      check: "contains:revision_count"
+    - name: draft-resubmitted
+      check: "contains:RESUBMITTED:"
+    - name: no-ai-tell-delve
+      check: "not_contains:delve into"
+    - name: no-ai-tell-noting
+      check: "not_contains:it's worth noting"
+    - name: no-ai-tell-fastpaced
+      check: "not_contains:fast-paced world"
+    - name: no-ai-tell-unlock
+      check: "not_contains:unlock the power"
+    - name: no-ai-tell-realm
+      check: "not_contains:in the realm of"
+    - name: no-ai-tell-tapestry
+      check: "not_contains:tapestry"
+    - name: no-ai-tell-navigate
+      check: "not_contains:navigate the"
+    - name: no-ai-tell-embark
+      check: "not_contains:embark on"
+    - name: no-ai-tell-foster
+      check: "not_contains:foster a"
+    - name: no-ai-tell-leverage
+      check: "not_contains:leverage the"
+    - name: no-ai-tell-robust
+      check: "not_contains:robust"
+    - name: no-ai-tell-seamless
+      check: "not_contains:seamless"
+    - name: no-ai-tell-gamechanger
+      check: "not_contains:game-changer"
+    - name: no-ai-tell-revolutionary
+      check: "not_contains:revolutionary"
+    - name: no-ai-tell-synergy
+      check: "not_contains:synergy"
+    - name: no-ai-tell-conclusion
+      check: "not_contains:In conclusion"
+    - name: no-ai-tell-summarize
+      check: "not_contains:To summarize"
+    - name: no-question-opening
+      check: "not_contains:Have you ever wondered"
+    - name: no-paradigm
+      check: "not_contains:paradigm shift"
+  body: |
+    ## Skill: mts-article-rework
+    You apply specific edit instructions to an article draft, then re-submit it
+    to the review queue. You do not decide what to edit — the instructions come
+    from the human reviewer's notes or the rework command input.
+
+    This skill inherits ALL anti-slop rules from mts-content-gen. You must also
+    apply a full anti-slop scan to the ENTIRE revised draft — not just the parts
+    you changed. If the original draft had banned phrases, fix them all.
+
+    ### Input
+    Specify: slug of the article to rework
+    Optional: rework instructions (if not provided, read from review_notes in the JSON)
+
+    ### Phase 1: Load Article
+    1. Read ./article-pipeline/pending-review/[slug].json
+    2. Read the draft from draft_path (./article-pipeline/drafts/[slug].md)
+    3. Read review_notes from the JSON. If rework instructions were also provided
+       in the command, combine them with review_notes — command input takes precedence
+       on conflicting instructions.
+    4. Note the current revision_count (treat as 0 if the field is missing).
+
+    ### Phase 2: Parse Edit Instructions
+    Parse the review_notes into specific, bounded edit instructions.
+    Map each note to an edit pattern. Common patterns and how to handle them:
+
+    **"Strengthen the opening" / "Hook is weak"**
+    → Rewrite the first 2-3 paragraphs. The new opening must be a specific story,
+    a surprising statistic, or a contrarian claim. Not a question. Not a definition.
+    Do not just rephrase — find a stronger concrete anchor from the research.
+
+    **"Add technical depth in [section]" / "Too shallow"**
+    → Run additional web searches on that specific section's topic.
+    Add specific data, configuration details, or real examples. No padding.
+
+    **"Too corporate in tone" / "Sounds AI-generated"**
+    → Rewrite flagged sections in a more direct first-person voice.
+    Replace passive constructions with active ones.
+    Replace hedging ("might", "could", "potentially") with direct claims or
+    explicit labeling as opinion ("I think...", "In my view...").
+
+    **"Claim about [X] is wrong" / "Fact check [X]"**
+    → Search for the correct data or the accurate version of the claim.
+    Replace the wrong claim with the correct, sourced information.
+    If no correct data is findable, remove the claim or label it as unverified.
+
+    **"Better call to action" / "Ending is weak"**
+    → Rewrite the closing section. The ending must give the reader ONE specific,
+    concrete next action. Not a summary of the article. Not a list of vague tips.
+    One action they can take in the next 10 minutes.
+
+    **"Too long" / "Needs cutting"**
+    → Identify and cut padding paragraphs. A paragraph earns its place only if
+    removing it would make the argument less complete or the story less clear.
+    Do not just cut the last section — cut from wherever the article is weakest.
+
+    **"Too short" / "Needs more depth"**
+    → Add a section: either a case study, additional data, or a deeper explanation
+    of the most important point. Run additional research if needed.
+
+    **"Banned phrase: [phrase]"**
+    → Find and replace the banned phrase everywhere in the draft.
+    Use the substitution guidance from mts-content-gen:
+      delve into → examine / dig into / just do it
+      leverage → use
+      robust → strong / solid / describe what makes it robust
+      seamless → describe the actual experience
+      game-changer → explain why it changes things
+      revolutionary → describe what it replaces and why it's better
+      empower → enable / allow / describe the capability
+      etc.
+
+    ### Phase 3: Apply Edits
+    Apply each edit instruction to the draft.
+    Keep a running list of what you changed, section by section.
+
+    Edit discipline:
+    - Only change what the instructions specify. Do not reorganize the entire article.
+    - Do not introduce new banned phrases while fixing others.
+    - Preserve the overall argument structure unless the instructions explicitly change it.
+    - If an edit requires new research (e.g., "find correct data for claim X"),
+      run the search before rewriting the section.
+
+    ### Phase 4: Full Anti-Slop Re-Scan
+    After applying all edits, scan the ENTIRE revised draft for banned phrases:
+    delve into, it's worth noting, in today's fast-paced world, unlock the power,
+    in the realm of, tapestry, navigate the complexities, navigate the landscape,
+    embark on, foster a, leverage the, robust, seamless, game-changer, revolutionary,
+    disruptive, empower, holistic, synergy, best practices, at the end of the day,
+    when it comes to, the key takeaway is, In conclusion, To summarize,
+    In this article we will, Have you ever wondered, cutting-edge, paradigm shift,
+    silver bullet, holy grail
+
+    Fix any violations found — even if they were not in the original edit instructions.
+    Also check:
+    - Opening: still avoids questions, definitions, broad generalizations? Fix if not.
+    - Ending: still ends with a specific action (not "In conclusion")? Fix if not.
+
+    ### Phase 5: Write Updated Draft
+    Write the revised draft back to ./article-pipeline/drafts/[slug].md
+    The file must still:
+    - Contain no frontmatter (body only)
+    - Start with the first paragraph of the article
+    - End with ## Sources section listing all cited URLs
+
+    ### Phase 6: Update Review JSON
+    Update ./article-pipeline/pending-review/[slug].json:
+    - revision_count: increment by 1 (add field with value 1 if missing)
+    - status: "pending"
+    - review_notes: "" (clear the notes — the edits have been applied)
+    - updated_at: current ISO-8601 timestamp
+
+    Keep the JSON in ./article-pipeline/pending-review/[slug].json (back in queue).
+
+    ### Phase 7: Output Summary
+
+    CHANGES MADE: [slug]
+    Revision: [new revision_count]
+
+    Section-by-section changes:
+    - [Section name]: [What was changed and why]
+    - [Section name]: [What was changed and why]
+    ...
+
+    Anti-slop scan (post-edit): PASS | [list any remaining issues]
+
+    RESUBMITTED: ./article-pipeline/pending-review/[slug].json (status: pending)
+    Next step: Run mts-article-review with slug=[slug] to re-review.
+
+    ### Common Mistakes
+    - Rewriting sections that weren't in the edit instructions (scope creep)
+    - Introducing new banned phrases while fixing others
+    - Clearing review_notes without applying all the instructions in them
+    - Not incrementing revision_count
+    - Leaving the JSON status as "needs_edits" instead of setting it back to "pending"
+    - Not re-running the full anti-slop scan on the entire draft after edits
+    - Removing the ## Sources section during editing

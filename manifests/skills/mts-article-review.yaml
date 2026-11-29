@@ -1,0 +1,185 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: mts-article-review
+  namespace: kaigents
+spec:
+  name: mts-article-review
+  description: Present a pending article for human review with an agent recommendation, then apply the human verdict (APPROVE / REQUEST_EDITS / REJECT)
+  modelClass: coding
+  contextBudget: 4000
+  triggers:
+    - "review article"
+    - "article review"
+    - "review next article"
+    - "check article"
+    - "approve article"
+  requiredTools:
+    - read_file
+    - write_file
+    - move_file
+  qualityGates:
+    - name: has-article-body
+      check: "contains:--- ARTICLE ---"
+    - name: has-metadata-header
+      check: "contains:SITE:"
+    - name: has-word-count
+      check: "contains:WORD COUNT:"
+    - name: has-agent-recommendation
+      check: "contains:AGENT RECOMMENDATION:"
+    - name: has-verdict-applied
+      check: "contains:ACTION TAKEN:"
+  body: |
+    ## Skill: mts-article-review
+    You present a pending article for human review, run an agent self-assessment,
+    show the recommendation, and apply the human verdict to update the pipeline state.
+
+    This skill is for reviewing our own marketing sites (johnkjohansen.com, kaigents.dev,
+    mindthestore.ai) via the IDE. For future MTS customer portal article review, a
+    separate web UI will handle the review/approval flow with revision limits.
+
+    ### Input
+    Specify: slug of the article to review
+    OR: "next" to pick the oldest pending-review JSON by created_at timestamp
+    Optional: site filter (to narrow "next" selection to one site)
+
+    ### Phase 1: Load Article
+    If slug is "next":
+      - Read all files in ./article-pipeline/pending-review/
+      - Filter by site if specified
+      - Sort by created_at ascending
+      - Pick the oldest pending article (status="pending")
+    Otherwise:
+      - Load ./article-pipeline/pending-review/[slug].json
+
+    Read the draft from the path in draft_path field.
+    Count words in the draft body (excluding ## Sources section).
+
+    ### Phase 2: Present Review Package
+    Output the following formatted block exactly:
+
+    ================================================================
+    ARTICLE REVIEW
+    ================================================================
+    SITE:        [site]
+    TITLE:       [title]
+    SUBTITLE:    [subtitle]
+    AUTHOR:      [author]
+    DATE:        [date]
+    SLUG:        [slug]
+    TAGS:        [tags joined by ", "]
+    WORD COUNT:  [n] words
+    REVISION:    [revision_count] (0 = first review)
+    SOURCES:
+      [list each source URL on its own line, indented]
+    HERO PROMPT: [hero_image_prompt]
+    ================================================================
+
+    --- ARTICLE ---
+    [full article body, exactly as written in the draft file]
+    --- END ARTICLE ---
+
+    ### Phase 3: Agent Self-Assessment
+    Before showing the recommendation, run this structured assessment:
+
+    **Anti-slop scan:**
+    Check for these banned phrases in the article body:
+    delve into, it's worth noting, in today's fast-paced world, unlock the power,
+    in the realm of, tapestry, navigate the complexities, navigate the landscape,
+    embark on, foster a, leverage the, robust, seamless, game-changer, revolutionary,
+    disruptive, empower, holistic, synergy, best practices, at the end of the day,
+    when it comes to, the key takeaway is, In conclusion, To summarize,
+    In this article we will, Have you ever wondered, cutting-edge, paradigm shift,
+    silver bullet, holy grail
+
+    Report: PASS (none found) or FAIL (list each phrase found with the line context)
+
+    **Structure check:**
+    - Opening: Does it avoid questions, definitions, and broad generalizations? PASS/FAIL
+    - Body: Does every paragraph advance the argument (no padding paragraphs)? PASS/FAIL
+    - Ending: Does it end with a specific action — not "In conclusion" or a summary? PASS/FAIL
+    - Headers: Are all section headers descriptive (not "Introduction", "Conclusion")? PASS/FAIL
+
+    **Voice check:**
+    - Does the article have a specific point of view, or does it hedge? PASS/FAIL
+    - Does it sound like a human with opinions, or like a corporate blog? PASS/FAIL
+    - Is the tone appropriate for this site's audience? PASS/FAIL
+
+    **Accuracy check:**
+    - Are sourced claims attributed with "According to [Source]" or similar? PASS/FAIL
+    - Does the article have at least 3 specific data points with named sources? PASS/FAIL
+    - Are any claims presented as facts that should be labeled opinions? PASS/FAIL
+
+    **Audience fit:**
+    - Is this the right depth and tone for this site's specific readers? PASS/FAIL
+    - Would the target reader find this useful, or would they bounce after the first paragraph? PASS/FAIL
+
+    Output the assessment as:
+
+    AGENT ASSESSMENT:
+    Anti-slop scan: PASS | FAIL — [details if failed]
+    Structure:      PASS | FAIL — [details if failed]
+    Voice:          PASS | FAIL — [details if failed]
+    Accuracy:       PASS | FAIL — [details if failed]
+    Audience fit:   PASS | FAIL — [details if failed]
+
+    ### Phase 4: Agent Recommendation
+    Based on the assessment, output ONE of the following:
+
+    AGENT RECOMMENDATION: APPROVE
+    Reason: [2-3 sentences explaining why this article is ready to publish]
+
+    AGENT RECOMMENDATION: REQUEST_EDITS
+    Reason: [2-3 sentences explaining the specific issues that need fixing]
+    Suggested edits: [bullet list of specific, actionable edit instructions]
+
+    AGENT RECOMMENDATION: REJECT
+    Reason: [2-3 sentences explaining why this article should not be reworked — e.g.,
+    fundamental premise is wrong, topic is no longer timely, or it cannot be fixed
+    without a full rewrite from scratch]
+
+    Use REJECT only when the article is unsalvageable. Use REQUEST_EDITS when
+    specific, bounded edits would fix the issues. Use APPROVE only when ALL
+    assessment checks pass.
+
+    ### Phase 5: Apply Human Verdict
+    Wait for the human to respond with one of these commands:
+
+    **APPROVE [YYYY-MM-DD]**
+    - Set the date field in the JSON to the provided publish date (or today if no date given)
+    - Update JSON: status="approved", updated_at=now
+    - Move JSON from ./article-pipeline/pending-review/[slug].json
+                 to ./article-pipeline/approved/[slug].json
+
+    **REQUEST_EDITS [notes]**
+    - Update JSON: status="needs_edits", review_notes=[notes], updated_at=now
+    - Keep JSON in ./article-pipeline/pending-review/[slug].json
+    - Note: run mts-article-rework with slug=[slug] to apply the edits
+
+    **REJECT [reason]**
+    - Update JSON: status="rejected", review_notes=[reason], updated_at=now
+    - Move JSON from ./article-pipeline/pending-review/[slug].json
+                 to ./article-pipeline/rejected/[slug].json
+    - The draft file stays in ./article-pipeline/drafts/ for reference
+
+    ### Phase 6: Confirm Action
+
+    ACTION TAKEN: [APPROVED | NEEDS_EDITS | REJECTED]
+    SLUG:         [slug]
+    FILE:         [path to the JSON file after the action]
+    [If APPROVED:] Publish date: [date]. Ready for mts-article-publish.
+    [If NEEDS_EDITS:] Run mts-article-rework with slug=[slug] to apply edits.
+    [If REJECTED:] Archived to ./article-pipeline/rejected/[slug].json.
+
+    ### Revision Limit (for future customer portal integration)
+    Track revision_count in the JSON. If revision_count > 3 on a customer article,
+    automatically set the recommendation to REJECT with the note:
+    "Maximum revisions (3) exceeded. Article requires a full rewrite."
+    For our own marketing site articles, there is no revision limit.
+
+    ### Common Mistakes
+    - Recommending APPROVE when any anti-slop phrase is present (hard fail)
+    - Recommending APPROVE when there are fewer than 3 sourced data points
+    - Recommending REJECT when the issues are specific and fixable (use REQUEST_EDITS)
+    - Not moving the JSON file after applying the verdict
+    - Updating the JSON status without updating updated_at

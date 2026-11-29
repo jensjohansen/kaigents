@@ -39,6 +39,9 @@ spec:
                   type: string
                 requiresGate:
                   type: boolean
+                skillRef:
+                  type: string
+                  description: Name of the referenced Skill resource that provides methodology for this task.
                 metadata:
                   type: object
                   additionalProperties:

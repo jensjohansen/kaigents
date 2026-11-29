@@ -33,7 +33,7 @@ type McpClient struct {
 func NewMcpClient(endpoint string) *McpClient {
 	return &McpClient{
 		endpoint:   endpoint,
-		httpClient: &http.Client{Timeout: 60 * time.Second},
+		httpClient: &http.Client{Timeout: 20 * time.Minute},
 	}
 }
 
@@ -166,6 +166,9 @@ func (c *McpClient) CallTool(ctx context.Context, toolName string, arguments map
 	result, ok := resultJSON["result"].(map[string]interface{})
 	if !ok {
 		return "", fmt.Errorf("MCP missing result field: %s", string(body))
+	}
+	if result["isError"] == true {
+		return "", fmt.Errorf("MCP tool returned an error: %s", string(body))
 	}
 
 	content, ok := result["content"].([]interface{})

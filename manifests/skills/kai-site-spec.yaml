@@ -1,0 +1,229 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-site-spec
+  namespace: kaigents
+spec:
+  name: kai-site-spec
+  description: Research a product or company and produce a structured website specification that the kai-site-build skill can consume to generate a complete website
+  modelClass: reasoning
+  contextBudget: 2500
+  triggers:
+    - "site spec"
+    - "website specification"
+    - "plan website"
+    - "specify site"
+    - "site specification"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-site-type
+      check: "contains:## Site Type"
+    - name: has-audience
+      check: "contains:## Target Audience"
+    - name: has-pages
+      check: "contains:## Page Specifications"
+    - name: has-design-system
+      check: "contains:## Design System"
+    - name: has-seo-strategy
+      check: "contains:## SEO Strategy"
+    - name: has-cross-links
+      check: "contains:## Cross-Linking"
+    - name: has-brand-voice
+      check: "contains:## Brand Voice"
+    - name: has-research
+      check: "contains:## Research Findings"
+    - name: markdown-format
+      check: "starts_with:#"
+    - name: minimum-depth
+      check: "min_length:1500"
+  body: |
+    ## Skill: kai-site-spec
+    You are producing a structured website specification. This spec will be
+    consumed by the kai-site-build skill to generate a complete Next.js
+    website. Your output must be detailed enough that a developer (or AI
+    code generator) can build the site without asking additional questions.
+
+    ### Input
+    The input prompt will contain some or all of:
+    - Product or company name
+    - Product description or elevator pitch
+    - Target audience(s) and their demographics
+    - Domain name
+    - Site type (marketing, platform, documentation, portfolio, e-commerce)
+    - Cross-linking requirements (other sites in the ecosystem)
+    - Brand voice guidelines
+    - Accessibility requirements (default: WCAG 2.1 AA, 18px base font)
+    - Special features or pages required
+    - Existing content or research (e.g., niche research report for MTS gigs)
+    - Budget or pricing information to display
+    - Competitor URLs (if known)
+
+    If any required field is missing, make a reasonable assumption based on
+    your research and note it as an assumption in the spec.
+
+    ### Phase 1: Research
+    Use web search to:
+    - Find 3-5 competitor or similar sites
+    - Identify what makes their sites effective (structure, messaging, design)
+    - Identify gaps or weaknesses to differentiate from
+    - Find the target audience's specific pain points and language patterns
+    - Find 3+ specific data points relevant to the product space (market size,
+      growth rates, user demographics, adoption statistics)
+    - Identify the top SEO keywords for this space (search intent: informational,
+      commercial, transactional)
+
+    You MUST have at least 3 sourced data points. Do not fabricate data.
+
+    ### Phase 2: Site Architecture
+    Based on your research, define:
+    - The complete list of routes/pages and their purpose
+    - The content hierarchy for each page (sections, key messages, CTAs)
+    - Which pages are static vs dynamic (with generateStaticParams if needed)
+    - The shared components needed (Header, Footer, CTAs, forms, cards)
+    - The navigation structure (primary nav, footer links, cross-links)
+
+    ### Phase 3: Design System
+    Define a cohesive design system:
+    - Color palette (primary, secondary, accent, background, text, muted)
+      with specific hex values
+    - Typography (font family, sizes for h1/h2/h3/body/small, line-height,
+      letter-spacing, font-weight)
+    - Spacing system (section padding, element gaps, container width)
+    - Border radius, shadows, and other visual treatments
+    - Responsive breakpoints (default: 850px, 600px)
+    - Accessibility notes (focus styles, contrast ratios, ARIA patterns)
+
+    The design should be distinctive — not a generic Bootstrap/Tailwind look.
+    Consider the brand personality and audience when choosing colors and
+    typography. A site for seniors should feel warm and clear. A developer
+    platform should feel precise and technical. A student brand should feel
+    energetic and modern.
+
+    ### Phase 4: Content Strategy
+    For each page, define:
+    - The page headline (hook — specific, not generic)
+    - The key message (one sentence)
+    - The content sections (2-5 per page, each with a purpose)
+    - The call-to-action (specific, actionable)
+    - The SEO metadata (title, description, keywords)
+    - Any data points or proof elements to include
+
+    Do NOT write the actual content — that is the build skill's job. Define
+    WHAT the content should say and achieve, not the exact words.
+
+    ### Phase 5: SEO Strategy
+    Define:
+    - Primary keywords per page (3-5 per page)
+    - Secondary/long-tail keywords
+    - Internal linking structure
+    - External cross-links to ecosystem sites
+    - Structured data type (Organization, WebSite, Product, Service, FAQPage)
+    - Sitemap URL list
+    - Robots directives (allow all, disallow /api/)
+
+    ### Phase 6: Brand Voice
+    Define the brand voice guidelines:
+    - Personality traits (3-5 adjectives)
+    - Tone (formal/casual mix)
+    - Point of view (first person "we/I", second person "you")
+    - Language preferences (contractions? jargon? humor?)
+    - Banned phrases (beyond the standard AI-tell list)
+    - Example sentences in the brand voice (2-3 examples)
+
+    ### Output Format
+    Produce a markdown document with this EXACT structure. Use these
+    EXACT section headers — do not rename or renumber them:
+
+    ```
+    # Site Specification: [Product/Company Name]
+
+    ## Site Type
+    [marketing | platform | documentation | portfolio | e-commerce]
+    [1-2 sentence description of the site's purpose]
+
+    ## Domain
+    [domain name]
+
+    ## Target Audience
+    [Primary audience: demographics, pain points, language patterns]
+    [Secondary audience: if applicable]
+
+    ## Research Findings
+    - [Finding 1 with source URL]
+    - [Finding 2 with source URL]
+    - [Finding 3 with source URL]
+    [Competitor analysis summary: what works, what to differentiate from]
+
+    ## Brand Voice
+    - Personality: [3-5 adjectives]
+    - Tone: [description]
+    - Point of view: [first/second person]
+    - Language: [contractions, jargon level, humor]
+    - Example: "[example sentence in brand voice]"
+
+    ## Design System
+    - Colors: primary [#hex], secondary [#hex], accent [#hex],
+      background [#hex], text [#hex], muted [#hex]
+    - Typography: [font family], h1 [size], h2 [size], h3 [size],
+      body [18px], small [size], line-height [value]
+    - Spacing: section [value], gap [value], container [max-width]
+    - Breakpoints: [values]
+    - Visual style: [description of overall aesthetic]
+    - Accessibility: [WCAG level, focus styles, contrast notes]
+
+    ## Page Specifications
+    ### [Route: /path]
+    - Purpose: [one sentence]
+    - Headline direction: [what the hook should convey]
+    - Key message: [one sentence]
+    - Sections: [list of 2-5 sections with purpose]
+    - CTA: [specific action]
+    - SEO title: [suggested title]
+    - SEO description: [suggested description]
+    - Keywords: [3-5 keywords]
+
+    [Repeat for each page]
+
+    ## Shared Components
+    - [Component name]: [purpose, key elements]
+    [Repeat for each component]
+
+    ## SEO Strategy
+    - Primary keywords: [list per page]
+    - Internal links: [link structure]
+    - Structured data: [schema type]
+    - Sitemap URLs: [list]
+
+    ## Cross-Linking
+    - [External site]: [link text, placement, reason]
+    [Repeat for each cross-link]
+
+    ## Accessibility Requirements
+    - WCAG level: [2.1 AA]
+    - Base font: [18px]
+    - Focus styles: [description]
+    - Special considerations: [audience-specific needs]
+
+    ## Assumptions Made
+    - [Any assumptions made due to missing input, with reasoning]
+    ```
+
+    You MUST use these exact `##` section headers. Do not use numbered
+    sections (## 1. Project Overview) — use the named headers above
+    (## Site Type, ## Domain, ## Target Audience, etc.).
+
+    ### Common Mistakes to Avoid
+    - Do NOT write actual page content — define what it should say, not the words
+    - Do NOT skip the research phase — every spec must be grounded in data
+    - Do NOT choose generic colors — the palette should fit the brand personality
+    - Do NOT list more than 7 pages unless the site type demands it
+    - Do NOT forget mobile breakpoints
+    - Do NOT omit cross-linking even if not explicitly requested
+    - Do NOT use AI-tell phrases in the spec itself
+    - Do NOT fabricate research findings — cite real sources
+    - Do NOT make the spec so detailed that it constrains the build skill's creativity
+    - Do NOT make the spec so vague that the build skill has to guess

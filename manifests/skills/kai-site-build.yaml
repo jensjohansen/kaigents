@@ -1,0 +1,237 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-site-build
+  namespace: kaigents
+spec:
+  name: kai-site-build
+  description: Generate a complete Next.js marketing or platform website with anti-AI-slop content, SEO infrastructure, and accessibility compliance
+  modelClass: reasoning
+  contextBudget: 4000
+  triggers:
+    - "build website"
+    - "build site"
+    - "generate website"
+    - "create marketing site"
+    - "create platform site"
+    - "site build"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-site-plan
+      check: "contains:## Site Plan"
+    - name: has-research-notes
+      check: "contains:## Research Notes"
+    - name: has-sources
+      check: "contains:## Sources"
+    - name: has-file-layout
+      check: "contains:## File: app/layout.tsx"
+    - name: has-file-page
+      check: "contains:## File: app/page.tsx"
+    - name: has-file-css
+      check: "contains:## File: app/globals.css"
+    - name: has-file-header
+      check: "contains:## File: app/components/Header.tsx"
+    - name: has-file-footer
+      check: "contains:## File: app/components/Footer.tsx"
+    - name: has-file-vercel
+      check: "contains:## File: vercel.json"
+    - name: has-file-package
+      check: "contains:## File: package.json"
+    - name: has-file-next-config
+      check: "contains:## File: next.config.js"
+    - name: has-file-sitemap
+      check: "contains:## File: app/sitemap.ts"
+    - name: has-file-robots
+      check: "contains:## File: app/robots.ts"
+    - name: has-file-gitignore
+      check: "contains:## File: .gitignore"
+    - name: has-metadata-base
+      check: "contains:metadataBase"
+    - name: has-json-ld
+      check: "contains:application/ld+json"
+    - name: has-twitter-card
+      check: "contains:twitter"
+    - name: no-src-app
+      check: "not_contains:src/app/"
+    - name: no-heroicons
+      check: "not_contains:@heroicons"
+    - name: no-lucide
+      check: "not_contains:lucide-react"
+    - name: no-ai-tell-delve
+      check: "not_contains:delve into"
+    - name: no-ai-tell-noting
+      check: "not_contains:it's worth noting"
+    - name: no-ai-tell-unlock
+      check: "not_contains:unlock the power"
+    - name: no-ai-tell-tapestry
+      check: "not_contains:tapestry"
+    - name: no-ai-tell-seamless
+      check: "not_contains:seamless"
+    - name: no-ai-tell-robust
+      check: "not_contains:robust"
+    - name: no-ai-tell-leverage
+      check: "not_contains:leverage the"
+    - name: minimum-depth
+      check: "min_length:5000"
+  body: |
+    ## Skill: kai-site-build
+
+    *** STOP — READ BEFORE GENERATING ANY OUTPUT ***
+
+    THREE RULES THAT CAUSE MOST FAILURES:
+    1. NEVER write "src/app/" — ALWAYS write "app/".
+       Wrong: ## File: src/app/page.tsx
+       Right: ## File: app/page.tsx
+       If your output contains "src/app/" anywhere, you have FAILED.
+    2. Output ALL 15 required files listed below — missing any = FAIL.
+    3. layout.tsx MUST have: metadataBase, JSON-LD script, Header, Footer.
+
+    *** NOW CONTINUE ***
+
+    Generate a complete Next.js 14 website (App Router, TypeScript, Tailwind
+    CSS). Production-ready, deployable to Vercel, zero AI slop.
+
+    ### Phase 1: Research
+    Use web search to find 3+ competitor sites, audience pain points, and
+    market data. You MUST have 3+ sourced observations. No fabrication.
+
+    ### Phase 2: Site Architecture
+    Plan routes, components, content hierarchy, SEO metadata, cross-links,
+    and design system. Document as ## Site Plan in output.
+
+    ### Phase 3: Anti-Slop Content Rules
+    BANNED: delve into, it's worth noting, in today's fast-paced world,
+    unlock the power of, in the realm of, tapestry, navigate the
+    [landscape/complexities], embark on, foster a, leverage, robust,
+    seamless, game-changer, cutting-edge, revolutionary, empower, holistic,
+    synergy, best practices, at the end of the day, when it comes to
+
+    Voice: First/second person, concrete examples, varied sentence length,
+    active voice, show don't tell, have opinions, write for a smart friend.
+    Open with a hook (not a question/definition). End with next step.
+
+    ### Phase 4: Accessibility (WCAG 2.1 AA)
+    18px base font, 4.5:1 contrast, focus-visible (3px outline),
+    alt text/aria-labels, keyboard nav, responsive 850px/600px,
+    semantic HTML, sr-only class.
+
+    ### Phase 5: SEO
+    Per-page metadata (title, desc, OpenGraph, Twitter cards), canonical
+    URLs, sitemap.ts, robots.ts, JSON-LD, metadataBase in layout.
+
+    ### Phase 6: Code Rules
+    - Next.js 14 App Router, TypeScript, Tailwind CSS
+    - Directory: app/ — NOT src/app/ (this is non-negotiable)
+    - Components: app/components/ — NOT src/components/
+    - NO icon libraries. Use inline <svg>. Only deps: next, react,
+      react-dom + dev deps (typescript, @types/*, tailwindcss,
+      autoprefixer, postcss, eslint, eslint-config-next)
+    - layout.tsx: import+render <Header/> <Footer/>, export metadata
+      with metadataBase, add JSON-LD <script>, Twitter + OG metadata
+
+    ### Phase 7: Self-Review (DO THIS BEFORE OUTPUT)
+    Count occurrences of "src/app" in your planned output. If > 0, fix.
+    Verify all 15 files below are present. Verify layout.tsx has
+    metadataBase, JSON-LD, Header, Footer. Verify ## Site Plan,
+    ## Research Notes, ## Sources sections exist. Verify no banned phrases.
+
+    ### Output Format
+    ```
+    # Site Build: [name]
+
+    ## Site Plan
+    [architecture: routes, components, design system, SEO plan]
+
+    ## Research Notes
+    [3+ sourced observations from web research]
+
+    ## File: package.json
+    ```json
+    ...
+    ```
+
+    ## File: next.config.js
+    ```javascript
+    ...
+    ```
+
+    ## File: tsconfig.json
+    ```json
+    ...
+    ```
+
+    ## File: tailwind.config.ts
+    ```typescript
+    ...
+    ```
+
+    ## File: postcss.config.js
+    ```javascript
+    ...
+    ```
+
+    ## File: .eslintrc.json
+    ```json
+    ...
+    ```
+
+    ## File: .gitignore
+    ```
+    ...
+    ```
+
+    ## File: vercel.json
+    ```json
+    ...
+    ```
+
+    ## File: app/layout.tsx
+    ```typescript
+    // MUST include: metadataBase, JSON-LD script, Header, Footer
+    ...
+    ```
+
+    ## File: app/globals.css
+    ```css
+    ...
+    ```
+
+    ## File: app/components/Header.tsx
+    ```typescript
+    ...
+    ```
+
+    ## File: app/components/Footer.tsx
+    ```typescript
+    ...
+    ```
+
+    ## File: app/page.tsx
+    ```typescript
+    ...
+    ```
+
+    ## File: app/sitemap.ts
+    ```typescript
+    ...
+    ```
+
+    ## File: app/robots.ts
+    ```typescript
+    ...
+    ```
+
+    ## File: app/[route]/page.tsx
+    [Repeat for each additional page]
+
+    ## Sources
+    - [URL 1]
+    - [URL 2]
+    - [URL 3+]
+    ```
+
+    Output ALL 15 files. Do not skip any. Do not use src/app/.

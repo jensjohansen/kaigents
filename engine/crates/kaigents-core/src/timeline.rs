@@ -72,6 +72,15 @@ pub enum EventType {
         total_tokens: u32,
         dropped_count: usize,
     },
+    SkillResolved {
+        skill_name: String,
+        model_class: String,
+    },
+    SkillGateChecked {
+        gate_name: String,
+        passed: bool,
+        detail: String,
+    },
     MemoryConsolidated {
         episode_id: String,
     },

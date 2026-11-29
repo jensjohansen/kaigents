@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -93,7 +94,13 @@ func ExecuteWorkItem(ctx context.Context, input WorkItemInput) (WorkItemResult, 
 		}
 	}
 
-	output, err := callModel(ctx, input, enhancedPrompt, logger)
+	var output string
+	var err error
+	if bindings := input.Metadata["mcpToolBindings"]; bindings != "" {
+		output, err = executeAllowedTools(ctx, input, enhancedPrompt, bindings, logger)
+	} else {
+		output, err = callModel(ctx, input, enhancedPrompt, logger)
+	}
 	if err != nil {
 		result.Status = "Failed"
 		result.ErrorMsg = err.Error()
@@ -107,6 +114,72 @@ func ExecuteWorkItem(ctx context.Context, input WorkItemInput) (WorkItemResult, 
 
 	logger.Info("WorkItem completed", "workItemId", input.WorkItemID, "status", result.Status, "outputLen", len(output))
 	return result, nil
+}
+
+func executeAllowedTools(ctx context.Context, input WorkItemInput, prompt, bindingsJSON string, logger log.Logger) (string, error) {
+	var bindings map[string]string
+	if err := json.Unmarshal([]byte(bindingsJSON), &bindings); err != nil || len(bindings) == 0 {
+		return "", fmt.Errorf("invalid MCP tool bindings: %v", err)
+	}
+	for name, endpoint := range bindings {
+		if name == "" || endpoint == "" {
+			return "", fmt.Errorf("incomplete MCP tool binding")
+		}
+	}
+	toolNames := make([]string, 0, len(bindings))
+	for name := range bindings {
+		toolNames = append(toolNames, name)
+	}
+	sort.Strings(toolNames)
+	instruction := fmt.Sprintf("\n\nYou may call only these tools: %s. Return ONLY JSON: {\"tool\":\"tool_name\",\"arguments\":{...}} to request a real tool call. Use the gig ID in the task input. Never invent a tool result. After a tool result, request another necessary tool or return {\"done\":true}. Do not claim a selection or approval was made.", strings.Join(toolNames, ", "))
+	input.SystemPrompt += instruction
+	var calls []map[string]interface{}
+	clients := make(map[string]*McpClient)
+	for {
+		proposal, err := callModel(ctx, input, prompt, logger)
+		if err != nil {
+			return "", err
+		}
+		proposal = strings.TrimSpace(proposal)
+		if strings.HasPrefix(proposal, "```json") {
+			proposal = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(proposal, "```json"), "```"))
+		}
+		var choice struct {
+			Tool      string                 `json:"tool"`
+			Arguments map[string]interface{} `json:"arguments"`
+			Done      bool                   `json:"done"`
+		}
+		decoder := json.NewDecoder(strings.NewReader(proposal))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&choice); err != nil || decoder.Decode(new(interface{})) != io.EOF {
+			return "", fmt.Errorf("model did not request a valid allowlisted tool call")
+		}
+		if choice.Done && choice.Tool == "" && len(calls) > 0 {
+			break
+		}
+		endpoint, allowed := bindings[choice.Tool]
+		if !allowed || choice.Arguments == nil || len(calls) >= 3 {
+			return "", fmt.Errorf("model requested a missing, unallowed, or excessive MCP tool call: %q", choice.Tool)
+		}
+		client := clients[endpoint]
+		if client == nil {
+			client = NewMcpClient(endpoint)
+			clients[endpoint] = client
+		}
+		actual, err := client.CallTool(ctx, choice.Tool, choice.Arguments)
+		if err != nil {
+			return "", fmt.Errorf("MCP tool %s failed: %w", choice.Tool, err)
+		}
+		var value interface{} = actual
+		if json.Valid([]byte(actual)) {
+			value = json.RawMessage(actual)
+		}
+		calls = append(calls, map[string]interface{}{"tool": choice.Tool, "arguments": choice.Arguments, "result": value})
+		logger.Info("MCP tool executed", "workItemId", input.WorkItemID, "tool", choice.Tool, "endpoint", endpoint)
+		prompt += fmt.Sprintf("\n\nVerified MCP result for %s: %s\nRequest another necessary tool or return {\"done\":true}.", choice.Tool, actual)
+	}
+	output, err := json.Marshal(map[string]interface{}{"executed_tool_calls": calls})
+	return string(output), err
 }
 
 func performWebSearch(ctx context.Context, mcpServerURL, searchToolName, readToolName, prompt string, logger log.Logger) (string, error) {
@@ -225,6 +298,9 @@ func callModel(ctx context.Context, input WorkItemInput, prompt string, logger l
 	// realistic niche-research prompt mid-sentence (finish_reason: length) even with
 	// /no_think applied.
 	maxTokens := 12000
+	if input.Metadata["mcpToolBindings"] != "" {
+		maxTokens = 1536
+	}
 	if mt := os.Getenv("KAIGENTS_MODEL_MAX_TOKENS"); mt != "" {
 		if n, err := fmt.Sscanf(mt, "%d", &maxTokens); err == nil && n == 1 && maxTokens > 0 {
 		}
@@ -253,7 +329,11 @@ func callModel(ctx context.Context, input WorkItemInput, prompt string, logger l
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	httpClient := http.DefaultClient
+	if input.Metadata["mcpToolBindings"] != "" {
+		httpClient = &http.Client{Timeout: 4 * time.Minute}
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", err
 	}

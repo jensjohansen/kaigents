@@ -6,7 +6,7 @@ edition = "2021"
 [features]
 default = []
 rethinkdb = ["kaigents-core/rethinkdb", "kaigents-memory/rethinkdb"]
-s3 = ["kaigents-core/s3"]
+s3 = ["kaigents-core/s3", "dep:rustls"]
 
 [[bin]]
 name = "kaigents"
@@ -25,3 +25,4 @@ kaigents-memory = { path = "../kaigents-memory" }
 kube = { workspace = true }
 k8s-openapi = { workspace = true }
 serde_yaml = "0.9"
+rustls = { version = "0.23", features = ["aws-lc-rs"], optional = true }

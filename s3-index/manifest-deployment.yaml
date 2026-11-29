@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3-index
+  namespace: kaigents
+  labels:
+    app: s3-index
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s3-index
+  template:
+    metadata:
+      labels:
+        app: s3-index
+    spec:
+      containers:
+        - name: s3-index
+          image: python:3.11-slim
+          command: ["sh", "-c", "pip install flask requests boto3 && python /app/server.py"]
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: s3-index-credentials
+          env:
+            - name: WORKERS
+              value: "2"
+            - name: THREADS
+              value: "4"
+          volumeMounts:
+            - name: app-code
+              mountPath: /app/server.py
+              subPath: server.py
+          livenessProbe:
+            httpGet:
+              path: /s3/ping
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /s3/ping
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+      volumes:
+        - name: app-code
+          configMap:
+            name: s3-index-app

@@ -25,6 +25,7 @@ type AgentSpec struct {
 	ModelEndpointRef string         `json:"modelEndpointRef,omitempty"`
 	ModelName        string         `json:"modelName,omitempty"`
 	AllowedTools     []string       `json:"allowedTools,omitempty"`
+	DefaultSkillRef  string         `json:"defaultSkillRef,omitempty"`
 	Routing          *RoutingPolicy `json:"routing,omitempty"`
 }
 

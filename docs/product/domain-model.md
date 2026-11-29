@@ -56,12 +56,14 @@ classDiagram
   class QualityGate
   class Persona
   class CaseFile
+  class Skill
 
   Workspace "1" --> "0..*" Process : owns
   Workspace "1" --> "0..*" Agent : owns
   Workspace "1" --> "0..*" Team : owns
   Workspace "1" --> "0..*" Tool : owns
   Workspace "1" --> "0..*" Model : owns
+  Workspace "1" --> "0..*" Skill : owns
 
   Process "1" --> "1..*" Task : contains
   Task "0..*" --> "0..*" Task : rework-to
@@ -70,9 +72,13 @@ classDiagram
   Task "0..*" --> "0..*" Role : responsible role
   Task "0..*" --> "0..*" Tool : allowed/required
   Task "0..*" --> "0..*" Model : allowed/required
+  Task "0..1" --> "0..1" Skill : applies methodology
+  Agent "0..1" --> "0..1" Skill : default skill
   Process "0..*" --> "0..*" RequirementOrPolicy : constrained by
   Process "0..*" --> "0..*" QualityGate : gated by
   Task "0..*" --> "0..*" QualityGate : gated by
+  Skill "0..*" --> "0..*" QualityGate : declares
+  Skill "0..1" --> "0..1" Model : preferred model class
   Agent "0..1" --> "0..1" Persona : behavior style
   Process "0..*" --> "0..*" CaseFile : defines expected context
 ```
@@ -143,6 +149,29 @@ Personas are not processes and not policies. They answer:
 - “What tone, rigor, or risk posture should it adopt?”
 
 A persona can be applied to an AI agent, a team, or scoped to a specific process.
+
+### 3b) Skill (Methodology prompt)
+A **Skill** is a reusable definition of domain-specific task methodology — the *how* of approaching a task, as opposed to the *what* (Process/Task) or the *who* (Agent) or the *style* (Persona).
+
+A skill specifies:
+- A structured instruction body (the methodology: steps, output format, quality criteria, common mistakes to avoid)
+- Trigger phrases or conditions that indicate when the skill applies
+- Model affinity — which model class is preferred for executing this skill (e.g., reasoning, coding, general)
+- Required tools — which MCP tools the skill expects to be available
+- Context budget — how much of the model's context window the skill body should consume (max tokens)
+- Quality gates — automated checks the skill declares that validate the output
+- Optional routed references — additional detail documents loaded on demand by the Context Manager when a step requires them
+
+**Why skills exist:** Empirical testing showed that a weaker model executing a well-structured methodology (skill) outperforms a stronger model improvising from an open-ended prompt. Skills are the bridge that makes local models (Qwen3.6-35B-A3B, Qwen3-Coder-30B-A3B) viable for complex tasks by pre-computing the expensive cognitive work (approach design) and injecting it as structured context.
+
+**Relationship to other entities:**
+- A **Task** may reference a Skill via `skillRef` to inject methodology for that step.
+- An **Agent** may declare a `defaultSkillRef` used when a Task does not specify its own.
+- A **Skill** is distinct from a **Persona** (which defines *style*, not *method*) and from a **Process** (which defines *structure*, not *approach*).
+- A **Skill** declares **Quality Gates** that validate its output — these are checked after the model executes.
+- A **Skill** may declare a **preferred model class** that feeds into the platform's model routing policy.
+
+**Validation-to-skill promotion rule:** A methodology is promoted to a skill after it has been executed successfully 3–5 times unchanged. The run timeline provides the audit trail for the promotion decision. A skill is considered proven when a weaker model executing it outperforms or matches a stronger model improvising on the same task.
 
 ### 4) Team (Composite Actor)
 A **Team** is a composite actor made of multiple actors.
@@ -397,6 +426,7 @@ Common metrics:
 - Agents/Teams invoke **Tools** while performing work.
 - **Requirements/Policies** and **Quality gates** constrain Processes, Tasks, Tools, and Models.
 - **Artifacts** and **Events** are produced during a Work Request and provide auditability.
+- A **Skill** provides domain-specific task methodology to a **Task** (via `skillRef`) or an **Agent** (via `defaultSkillRef`), injected as structured context by the Context Manager.
 
 - **Capacity** and **WIP Limits** constrain flow and determine throughput.
 - **Rework** increases the number of work attempts and may create additional work items.

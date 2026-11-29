@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: s3-index-sync
+  namespace: kaigents
+  labels:
+    app: s3-index
+spec:
+  template:
+    metadata:
+      labels:
+        app: s3-index-sync
+    spec:
+      containers:
+        - name: s3-sync
+          image: python:3.11-slim
+          command: ["sh", "-c", "pip install boto3 && python /app/s3_sync.py --force"]
+          envFrom:
+            - secretRef:
+                name: s3-index-credentials
+          volumeMounts:
+            - name: app-code
+              mountPath: /app/s3_sync.py
+              subPath: s3_sync.py
+      volumes:
+        - name: app-code
+          configMap:
+            name: s3-index-app
+      restartPolicy: Never
+  backoffLimit: 3

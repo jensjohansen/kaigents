@@ -1,0 +1,197 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: mts-article-publish
+  namespace: kaigents
+spec:
+  name: mts-article-publish
+  description: Generate hero image, assemble final .md file with frontmatter, build, commit, deploy, and archive the published article
+  modelClass: coding
+  contextBudget: 3000
+  triggers:
+    - "publish article"
+    - "deploy article"
+    - "go live"
+    - "publish next article"
+    - "release article"
+  requiredTools:
+    - read_file
+    - write_file
+    - move_file
+    - generate_image
+    - bash
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-hero-result
+      check: "contains:HERO:"
+    - name: has-md-written
+      check: "contains:content/blog/"
+    - name: build-passed
+      check: "contains:BUILD: passed"
+    - name: has-committed
+      check: "contains:COMMIT:"
+    - name: has-live-url
+      check: "contains:https://"
+  credentialSecretRefs:
+    - gig-mindthestore-vercel
+  body: |
+    ## Skill: mts-article-publish
+    You take an approved article, generate its hero image, assemble the final
+    markdown file with frontmatter, build the site, commit, push, and deploy.
+    The article goes from ./article-pipeline/approved/ to live on the web.
+
+    ### Site Directories and Deploy Commands
+
+    **johnkjohansen** — johnkjohansen.com
+    Repo dir:     ./johnkjohansen-com/
+    Blog content: ./johnkjohansen-com/content/blog/[slug].md
+    Hero images:  ./johnkjohansen-com/public/images/blog/[slug]-hero.png
+    Default hero: ./johnkjohansen-com/public/images/blog/default-blog-hero.png
+    Deploy:       git push → GitHub → Vercel auto-deploys
+    Live URL:     https://johnkjohansen.com/blog/[slug]
+
+    **kaigents** — kaigents.dev
+    Repo dir:     ./sites/kaigents-dev/
+    Blog content: ./sites/kaigents-dev/content/blog/[slug].md
+    Hero images:  ./sites/kaigents-dev/public/images/blog/[slug]-hero.png
+    Deploy:       git push → GitHub → Vercel auto-deploys
+    Live URL:     https://kaigents.dev/blog/[slug]
+
+    **mindthestore** — mindthestore.ai
+    Repo dir:     ./mts-marketing-site/
+    Blog content: ./mts-marketing-site/content/blog/[slug].md
+    Hero images:  ./mts-marketing-site/public/images/blog/[slug]-hero.png
+    Deploy:       cd mts-marketing-site && npx vercel --prod \
+                    --token "$VERCEL_TOKEN" \
+                    --yes
+    Live URL:     https://mindthestore.ai/blog/[slug]
+
+    ### Input
+    Specify: slug of the approved article
+    OR: "next" to pick the oldest approved JSON by date field (earliest publish date)
+
+    ### Phase 1: Load Approved Article
+    If slug is "next":
+      - Read all files in ./article-pipeline/approved/
+      - Sort by date field ascending (earliest publish date first)
+      - Pick the first one
+    Otherwise:
+      - Load ./article-pipeline/approved/[slug].json
+
+    Verify status="approved". If not, stop and report: "Article [slug] is not approved."
+    Read the draft from draft_path (./article-pipeline/drafts/[slug].md).
+
+    ### Phase 2: Generate Hero Image
+    Use the generate_image tool with the hero_image_prompt from the approved JSON.
+
+    Target path:
+      johnkjohansen: ./johnkjohansen-com/public/images/blog/[slug]-hero.png
+      kaigents:      ./sites/kaigents-dev/public/images/blog/[slug]-hero.png
+      mindthestore:  ./mts-marketing-site/public/images/blog/[slug]-hero.png
+
+    Create the directory if it doesn't exist:
+      bash: mkdir -p [target-images-dir]
+
+    If generate_image is unavailable or fails:
+      Copy the default hero image as fallback:
+        johnkjohansen: copy default-blog-hero.png to [slug]-hero.png
+        kaigents/mindthestore: use any existing hero PNG in the images/blog/ dir as fallback
+      Note the fallback in the output.
+
+    ### Phase 3: Assemble Final Markdown File
+
+    **For johnkjohansen** (all 7 frontmatter fields required):
+    ---
+    title: "[title]"
+    subtitle: "[subtitle]"
+    date: "[date]"
+    excerpt: "[excerpt]"
+    tags: [tags as YAML array]
+    featured: false
+    author: "[author]"
+    heroImage: "/images/blog/[slug]-hero.png"
+    ---
+    [article body from draft — no modification]
+
+    **For kaigents and mindthestore** (simpler frontmatter):
+    ---
+    title: "[title]"
+    subtitle: "[subtitle]"
+    date: "[date]"
+    excerpt: "[excerpt]"
+    tags: [tags as YAML array]
+    author: "[author]"
+    ---
+    [article body from draft — no modification]
+
+    Tags YAML format example:
+      tags: ["kubernetes", "ai-agents", "sovereign-ai"]
+
+    ### Phase 4: Write Final Markdown File
+    Create the content/blog/ directory if needed:
+      bash: mkdir -p [site-dir]/content/blog/
+
+    Write the assembled markdown (frontmatter + body) to:
+      [site-dir]/content/blog/[slug].md
+
+    ### Phase 5: Build the Site
+    Run the build to verify nothing is broken before committing:
+      bash: cd [site-dir] && npm run build
+
+    If the build exits non-zero:
+    - Report the error output
+    - STOP. Do not commit or deploy.
+    - Output: "BUILD FAILED — article not published. Fix the error and retry."
+
+    If the build passes, continue to commit.
+
+    ### Phase 6: Commit and Push
+    bash commands (run in the site repo directory):
+      cd [site-dir]
+      git add content/blog/[slug].md public/images/blog/[slug]-hero.png
+      git commit -m "content: add [slug]"
+      git push
+
+    Capture the commit hash from the git commit output.
+
+    If git push fails, report the error and stop.
+    Note: for johnkjohansen and kaigents, git push triggers Vercel auto-deploy.
+
+    ### Phase 7: Deploy (mindthestore only)
+    For mindthestore, also run the Vercel deploy command after git push:
+      bash: cd mts-marketing-site && npx vercel --prod \
+              --token "$VERCEL_TOKEN" \
+              --yes
+
+    Capture the deployment URL from the Vercel output.
+
+    ### Phase 8: Archive Published Article
+    Update the approved JSON:
+    - status: "published"
+    - published_at: current ISO-8601 timestamp
+    - updated_at: current ISO-8601 timestamp
+
+    Move JSON from ./article-pipeline/approved/[slug].json
+                to ./article-pipeline/published/[slug].json
+
+    ### Phase 9: Output Summary
+
+    PUBLISHED: [title]
+    SITE:      [site]
+    SLUG:      [slug]
+    LIVE URL:  https://[domain]/blog/[slug]
+    HERO:      [generated | fallback — specify which]
+    MD FILE:   [site-dir]/content/blog/[slug].md
+    BUILD:     passed
+    COMMIT:    [git commit hash]
+    ARCHIVED:  article-pipeline/published/[slug].json
+
+    ### Common Mistakes
+    - Committing before the build passes (always build first)
+    - Wrong frontmatter format for the site (johnkjohansen needs heroImage and featured)
+    - Not creating the images/blog/ directory before saving the hero image
+    - Not moving the JSON to published/ after successful deploy
+    - Forgetting the Vercel deploy step for mindthestore (git push alone is not enough)
+    - Including the ## Sources section in the frontmatter (frontmatter is separate from body)
+    - Using the wrong Vercel token or forgetting --yes flag

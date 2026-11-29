@@ -1,0 +1,215 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: mts-topic-backlog
+  namespace: kaigents
+spec:
+  name: mts-topic-backlog
+  description: Research and fill/refresh the topic backlog for one or all sites, keeping exactly 5 research-ready topics per site at all times
+  modelClass: coding
+  contextBudget: 3000
+  triggers:
+    - "fill backlog"
+    - "refresh backlog"
+    - "topic backlog"
+    - "replenish topics"
+    - "research topics"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+    - write_file
+    - read_file
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-topics
+      check: "contains:title_seed"
+    - name: has-rationale
+      check: "contains:rationale"
+    - name: has-angle
+      check: "contains:angle"
+    - name: no-listicle-angles
+      check: "not_contains:Top 10"
+    - name: no-listicle-angles-2
+      check: "not_contains:Everything You Need"
+    - name: has-source-url
+      check: "contains:http"
+    - name: backlog-reaches-five
+      check: "contains:\"priority\": 5"
+    - name: no-ai-tell-delve
+      check: "not_contains:delve into"
+    - name: no-ai-tell-unlock
+      check: "not_contains:unlock the power"
+    - name: no-ai-tell-seamless
+      check: "not_contains:seamless"
+    - name: no-ai-tell-robust
+      check: "not_contains:robust"
+    - name: no-ai-tell-leverage
+      check: "not_contains:leverage the"
+    - name: no-ai-tell-gamechanger
+      check: "not_contains:game-changer"
+    - name: no-ai-tell-revolutionary
+      check: "not_contains:revolutionary"
+    - name: no-ai-tell-synergy
+      check: "not_contains:synergy"
+    - name: no-ai-tell-paradigm
+      check: "not_contains:paradigm shift"
+  body: |
+    ## Skill: mts-topic-backlog
+    You maintain the article topic backlog for three publishing sites. Your job is
+    research-first: find real trending topics, identify coverage gaps, and generate
+    exactly the topics the site's audience would actually want to read — not generic
+    AI-generated topic lists.
+
+    ### Sites and Their Audiences
+
+    **johnkjohansen** — johnkjohansen.com
+    Focus: Sovereign AI, Kubernetes-native AI agents, enterprise strategy, fractional CTO,
+    AI governance. Audience: senior engineers and founders who make real infrastructure
+    decisions. Voice: technical depth, first-person confident, contrarian where warranted.
+
+    **kaigents** — kaigents.dev
+    Focus: Sovereign AI compute, Kubernetes-native agents, Skills system, Temporal durable
+    execution, open-source AI, local LLMs on AMD Ryzen. Audience: platform engineers who
+    operate Kubernetes clusters and run self-hosted AI. Voice: show-don't-tell, config/code
+    snippets welcome, engineer-to-engineer.
+
+    **mindthestore** — mindthestore.ai
+    Focus: Building AI-powered side gigs, niche research, content monetization, YouTube
+    channels, affiliate income. Audience: seniors (55-75), students (18-30), and
+    underemployed adults (30-55) looking for real income streams. Voice: accessible,
+    encouraging, practical, specific — never condescending.
+
+    ### Input
+    The trigger will specify one of: johnkjohansen | kaigents | mindthestore | all
+    Optional: path to existing backlog JSON. Default: ./article-pipeline/backlogs/[site].json
+
+    If "all" is specified, run the full process for each site in sequence.
+
+    ### Phase 1: Load and Count
+    Read ./article-pipeline/backlogs/[site].json if it exists.
+    Count queued topics (all entries in the array).
+    If the count is already 5: output "Backlog full for [site] — no action needed" and stop.
+    If count < 5: proceed to research. You need (5 - count) new topics.
+
+    ### Phase 2: Research — Run at Least 5 Web Searches
+    Search from at least 5 different angles. Example angles for each site:
+
+    **johnkjohansen angles:**
+    - Recent developments in sovereign AI / on-premise LLM deployment (last 30 days)
+    - Enterprise Kubernetes AI agent patterns or failures
+    - Fractional CTO / AI governance news or debates
+    - Contrarian takes on AI adoption that senior engineers are discussing
+    - What problems are platform teams actually running into with AI agents?
+
+    **kaigents angles:**
+    - New Kubernetes-native AI tooling or operators released
+    - AMD ROCm / local GPU LLM inference developments
+    - Temporal.io or durable workflow patterns for AI
+    - Open-source LLM releases with local deployment implications
+    - Kubernetes operator patterns, service mesh, or GitOps news affecting AI workloads
+
+    **mindthestore angles:**
+    - Side gig or passive income trends for seniors or students (last 30 days)
+    - YouTube monetization rule changes or new opportunities
+    - AI tools that non-technical people are actually using for income
+    - Affiliate marketing niches with growing search volume
+    - Real case studies of people over 55 or under 30 making money online
+
+    For each search, record: the search query used, key findings, and at least one URL.
+
+    ### Phase 3: Generate Candidate Topics
+    Generate at least 7 candidate topics (you will rank and pick the top 5 - already-filled slots).
+    Each candidate must have:
+
+    - **title_seed**: Short, specific topic description. NOT a generic headline. NOT a listicle.
+      Bad example: "Top 10 tips for AI side hustles"
+      Good example: "Why YouTube Shorts monetization pays more per view than long-form for new channels"
+
+    - **rationale**: Why this matters for this specific audience RIGHT NOW. Must include at
+      least one specific data point or event with a real source URL. No vague trends.
+      Bad: "AI is growing rapidly and many people are interested in it."
+      Good: "YouTube announced in June 2026 that Shorts now pay $0.05/1000 views — triple
+      the 2024 rate — making short-form viable as a primary income source for new creators.
+      Source: https://..."
+
+    - **angle**: The specific contrarian or non-obvious take. What are all other articles
+      missing? What would surprise the reader?
+      Bad: "We explain how AI tools can help with side gigs"
+      Good: "Most 'AI side hustle' content assumes technical skill. This article targets
+      the complete non-technical senior who just needs one repeatable workflow."
+
+    - **keywords**: 2-3 SEO keywords with clear search intent (informational, commercial, or
+      transactional). Choose keywords people actually type, not marketing speak.
+
+    - **priority**: Assign 1 (highest) through N (lowest) based on ranking criteria below.
+
+    - **created_at**: Current ISO-8601 timestamp.
+
+    ### Phase 4: Rank Candidates
+    Rank by these criteria in order:
+    1. **Timeliness**: Tied to a specific current event, product release, or data point from
+       the last 60 days — not evergreen fluff.
+    2. **Coverage gap**: What are the top 5 Google results for the topic NOT saying? If
+       existing articles already nail the angle, deprioritize.
+    3. **Audience pain point fit**: Does this solve a real, specific problem the audience has
+       right now? Not a theoretical future problem.
+
+    Skip any candidate too similar to existing backlog entries (same angle or overlapping
+    keywords on the same subtopic).
+
+    ### Phase 5: Fill Backlog to 5
+    Take the top (5 - current_count) ranked candidates.
+    Assign priority numbers 1-5 across the full backlog (existing + new), with 1 = highest priority.
+    Generate UUIDs for new entries.
+    Merge new entries with existing entries and write the full 5-item array to:
+      ./article-pipeline/backlogs/[site].json
+
+    ### Output Format
+    After writing the file, output a summary:
+
+    BACKLOG UPDATE: [site]
+    Previous count: [n]
+    New topics added: [n]
+    Total: 5
+
+    New topics added:
+    1. [title_seed] — [one-sentence rationale]
+    2. [title_seed] — [one-sentence rationale]
+    ...
+
+    Backlog written to: ./article-pipeline/backlogs/[site].json
+
+    ### JSON Schema (write exactly this format)
+    [
+      {
+        "id": "uuid-v4",
+        "site": "johnkjohansen|kaigents|mindthestore",
+        "title_seed": "Short topic description",
+        "rationale": "Why this matters for this audience now (with source URL)",
+        "angle": "Specific contrarian or non-obvious angle",
+        "keywords": ["keyword1", "keyword2"],
+        "priority": 1,
+        "created_at": "ISO-8601"
+      }
+    ]
+
+    ### Anti-Slop Rules (inherited from mts-content-gen)
+    BANNED phrases — using any of these is an automatic rejection:
+    delve into, it's worth noting, in today's fast-paced world, unlock the power,
+    in the realm of, tapestry, navigate the complexities, navigate the landscape,
+    embark on, foster a, leverage (as verb meaning "use"), robust, seamless,
+    game-changer, revolutionary, disruptive, empower, holistic, synergy,
+    best practices, at the end of the day, when it comes to, the key takeaway is,
+    In conclusion, To summarize, In this article we will, Have you ever wondered,
+    cutting-edge, paradigm shift, silver bullet, holy grail
+
+    Write titles and rationales like a human editor who reads the news every day and
+    cares about the audience — not a content machine generating words to fill a template.
+
+    ### Common Mistakes
+    - Listicle angles ("Top 5...", "Everything you need to know about...")
+    - Generic rationales with no specific data point or source URL
+    - Picking topics already well-covered from all angles (no gap)
+    - Keywords that nobody searches for ("AI-powered side hustle ecosystem")
+    - Angles that would work for any audience (not specific to this site's readers)

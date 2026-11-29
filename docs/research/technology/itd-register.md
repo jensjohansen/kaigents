@@ -22,6 +22,7 @@ Status values:
 | Operations | ITD-11, ITD-15 |
 | Development stack | ITD-12 |
 | Agent memory | ITD-17, ITD-18, ITD-19, ITD-20 |
+| Skills | ITD-21 |
 
 | ID | Decision area | Status |
 | --- | --- | --- |
@@ -45,6 +46,7 @@ Status values:
 | ITD-18 | Temporal knowledge graph on NebulaGraph | Partially Implemented (RethinkDB fallback) |
 | ITD-19 | Belief revision (ATMS) for experiments | Completed |
 | ITD-20 | Context Manager (budget-aware routing) | Completed |
+| ITD-21 | Skills subsystem (process adherence) | Completed |
 
 ## ITDs
 
@@ -430,3 +432,30 @@ Impacts (regardless of chosen engine):
   - Critical enabling requirement for sovereign stacks to out-compete cloud models.
 - Impacts:
   - New engine component; `context_window_size` on Model entity; budget enforcement in agent loop.
+
+### ITD-21 — Skills subsystem (process adherence for local models)
+- Status: Completed
+- Business problem:
+  - Local models (Qwen3.6-35B-A3B, Qwen3-Coder-30B-A3B) are strong at following structured instructions but weaker at inventing methodology from open-ended prompts. Empirical testing showed a weaker model executing a well-structured methodology outperforms a stronger model improvising — process adherence, not model size, is the bottleneck for quality with sovereign AI stacks.
+  - Without skills, every Process either bakes domain methodology into the Task CRD (not reusable) or relies on the model figuring it out (unreliable with smaller local models).
+  - Skills are also the methodology layer of the managed AI team product — a pre-trained team ships with memory (what it knows), skills (how it works), and models (the engine).
+- Options considered:
+  - **Skills as CRD-backed platform capability** (chosen) — a `Skill` CRD with structured instruction body, model affinity, required tools, quality gates, and context budget; referenced by Tasks via `skillRef`; resolved by the operator and injected into the ExecutionContract; fitted to the model's context window by the Context Manager.
+  - Skills as ad-hoc system prompts (status quo) — methodology embedded in Agent or Task definitions, not reusable, not validated, not version-controlled as separate artifacts.
+  - Skills as external files (Geotab GIA pattern) — `SKILL.md` files in a repo with Python validation scripts. Rejected because Kaigents is Kubernetes-native (CRD/GitOps is the operating model) and ITD-12 prohibits Python in core.
+- Chosen option:
+  - **Skills as CRD-backed platform capability.** A `Skill` custom resource is the canonical artifact. The operator resolves `skillRef` on Tasks and injects the skill body into the `ExecutionContract`. The Context Manager treats the skill body as a Core-tier context item, budget-fitted. Skill quality gates are checked after model execution.
+- Primary reason:
+  - CRD backing makes skills GitOps-friendly, version-controlled, rollback-able, and admission-webhook-validatable — consistent with every other Kaigents resource.
+  - Model affinity on skills integrates with the existing `RoutingPolicy` / Context Manager model routing, so the right Qwen model is selected per task.
+  - Rust-native validation (not Python) preserves ITD-12 compliance.
+  - The validation-to-skill promotion rule (3–5 successful runs → promote) provides a quality gate against cargo-cult methodology.
+- Impacts:
+  - New `Skill` CRD (Go types + CRD manifest + controller).
+  - `TaskSpec` gains `skillRef` field; `AgentSpec` gains `defaultSkillRef` field.
+  - `ExecutionContract` gains `skillBody` and `skillModelClass` fields.
+  - Run controller resolves Task → Skill → injects into contract.
+  - Context Manager injects skill body as Core-tier context item.
+  - Skill quality gates checked post-execution by the runner.
+  - New milestone: M13 (Skills Subsystem).
+  - Managed AI teams ship with pre-built Skill CRDs as part of the commercial offering.

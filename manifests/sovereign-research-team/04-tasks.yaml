@@ -14,6 +14,7 @@ spec:
     a structured research summary with sources. Save the summary as a file named
     research-summary.md in the workspace.
   requiresGate: false
+  skillRef: kai-research
 ---
 apiVersion: core.kaigents.io/v1alpha1
 kind: Task
@@ -31,6 +32,7 @@ spec:
     Write the plan to a file named plan.md in the workspace.
     Include concrete steps, tools to use, expected outputs, and success criteria.
   requiresGate: false
+  skillRef: kai-plan
 ---
 apiVersion: core.kaigents.io/v1alpha1
 kind: Task
@@ -66,3 +68,4 @@ spec:
 
     Include a verdict: PASS, FAIL, or NEEDS_REVISION.
   requiresGate: false
+  skillRef: kai-review

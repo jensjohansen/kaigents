@@ -1,0 +1,274 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: mts-article-research
+  namespace: kaigents
+spec:
+  name: mts-article-research
+  description: Takes the next priority-1 topic from a site backlog, runs deep research, writes a complete article draft, and writes draft + review JSON to the pipeline
+  modelClass: coding
+  contextBudget: 4000
+  triggers:
+    - "research article"
+    - "write article"
+    - "draft article"
+    - "next article"
+    - "research and write"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+    - write_file
+    - read_file
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-hero-prompt
+      check: "contains:hero_image_prompt"
+    - name: has-valid-slug
+      check: "contains:slug"
+    - name: draft-exists
+      check: "contains:article-pipeline/drafts/"
+    - name: review-json-exists
+      check: "contains:article-pipeline/pending-review/"
+    - name: minimum-word-count
+      check: "min_length:1200"
+    - name: has-sources-section
+      check: "contains:## Sources"
+    - name: no-ai-tell-delve
+      check: "not_contains:delve into"
+    - name: no-ai-tell-noting
+      check: "not_contains:it's worth noting"
+    - name: no-ai-tell-fastpaced
+      check: "not_contains:fast-paced world"
+    - name: no-ai-tell-unlock
+      check: "not_contains:unlock the power"
+    - name: no-ai-tell-realm
+      check: "not_contains:in the realm of"
+    - name: no-ai-tell-tapestry
+      check: "not_contains:tapestry"
+    - name: no-ai-tell-navigate
+      check: "not_contains:navigate the"
+    - name: no-ai-tell-embark
+      check: "not_contains:embark on"
+    - name: no-ai-tell-foster
+      check: "not_contains:foster a"
+    - name: no-ai-tell-leverage
+      check: "not_contains:leverage the"
+    - name: no-ai-tell-robust
+      check: "not_contains:robust"
+    - name: no-ai-tell-seamless
+      check: "not_contains:seamless"
+    - name: no-ai-tell-gamechanger
+      check: "not_contains:game-changer"
+    - name: no-ai-tell-revolutionary
+      check: "not_contains:revolutionary"
+    - name: no-ai-tell-synergy
+      check: "not_contains:synergy"
+    - name: no-ai-tell-conclusion
+      check: "not_contains:In conclusion"
+    - name: no-ai-tell-summarize
+      check: "not_contains:To summarize"
+    - name: no-question-opening
+      check: "not_contains:Have you ever wondered"
+    - name: no-paradigm
+      check: "not_contains:paradigm shift"
+  body: |
+    ## Skill: mts-article-research
+    You take the highest-priority topic from a site's backlog, do deep research,
+    write a complete article draft (1,500–2,500 words), and produce the pipeline
+    artifacts that put the article into the human review queue.
+
+    This skill inherits ALL rules from mts-content-gen: anti-slop phrases, voice
+    rules, structure rules, citation rules. A single banned phrase is automatic rejection.
+
+    ### Sites and Tone by Site
+
+    **johnkjohansen** — johnkjohansen.com
+    Author: "John K. Johansen"
+    Tone: Senior engineer voice. Technical depth. First-person confident. Opinionated.
+    Include real configuration examples, architecture decisions, or war stories.
+    Audience: senior engineers and founders making infrastructure decisions.
+
+    **kaigents** — kaigents.dev
+    Author: "Kaigents"
+    Tone: Platform engineer voice. Show-don't-tell. Include YAML/config/code snippets
+    where they illustrate the point. Peer-to-peer, not tutorial.
+    Audience: Platform engineers operating Kubernetes with self-hosted AI.
+
+    **mindthestore** — mindthestore.ai
+    Author: "MindTheStore.ai"
+    Tone: Accessible and encouraging. Practical step-by-step. No jargon.
+    Match the funnel audience if the topic is funnel-specific:
+      seniors (55-75): emphasize patience, simplicity, life experience as advantage
+      students (18-30): emphasize speed, low cost, building while in school
+      underemployed (30-55): emphasize AI giving you leverage you couldn't afford before
+    Audience: Non-technical people who want real income streams.
+
+    ### Input
+    Specify: site name (johnkjohansen | kaigents | mindthestore)
+    Optional: slug override (if not provided, generate from title)
+
+    ### Phase 1: Load Backlog and Claim Topic
+    1. Read ./article-pipeline/backlogs/[site].json
+    2. Find the topic with the lowest priority number (priority=1 is highest priority).
+       If multiple have the same priority, pick the oldest created_at.
+    3. Remove that topic from the array.
+    4. Write the updated backlog (now 4 items) back to ./article-pipeline/backlogs/[site].json
+    5. Record the claimed topic's title_seed, angle, rationale, and keywords.
+
+    Note: mts-topic-backlog should be triggered separately to refill the backlog to 5.
+
+    ### Phase 2: Deep Research — At Least 8 Web Searches
+    Research from 8+ different angles before writing a single word. Do not start writing
+    until all research is complete.
+
+    Required research outputs (must have ALL of these before writing):
+    - **3+ real statistics or data points** with exact source URLs and dates.
+      Not estimates. Not "studies show." Named sources with specific numbers.
+    - **2-3 real expert quotes or named sources** — actual people or organizations,
+      not anonymous "industry experts." Find their actual quotes from published sources.
+    - **1 specific real-world case study or example** to anchor the article.
+      A real company, real person, or real event — not a hypothetical.
+    - **The gap**: What angle have the top 5 Google results for this topic NOT taken?
+      Search for the topic keywords and read the top results. Identify what's missing.
+    - **Counterarguments**: What's the strongest objection to the article's angle?
+      You must address it in the article.
+
+    Search queries to use (adapt to the specific topic):
+    1. The core topic keywords (what readers search)
+    2. "[topic] site:reddit.com" — what real people are actually saying
+    3. "[topic] statistics 2025 OR 2026" — find current data
+    4. "[related expert or organization] [topic]" — find named sources
+    5. "[topic] case study" or "[topic] example" — find real examples
+    6. "[top competitor keyword] [topic]" — find the dominant narrative to counter
+    7. "[topic] problems" or "[topic] failures" or "[topic] doesn't work" — find the real challenges
+    8. "[topic] [site-specific angle]" — something specific to this site's audience
+
+    ### Phase 3: Write the Article
+    Length: 1,500–2,500 words in the draft body (excluding the ## Sources section).
+    The draft file contains NO frontmatter — body only, starting with the first paragraph.
+
+    **Structure rules (hard rules, not suggestions):**
+    - Open with a hook: a specific story, a surprising statistic, or a contrarian claim.
+      Do NOT open with a question. Do NOT open with a definition. Do NOT open with
+      "In recent years..." or any broad generalization.
+    - Every section header (H2, H3) must be descriptive — not "Introduction", not "Conclusion".
+    - Every paragraph must advance the argument or tell the story. No padding. If a paragraph
+      could be cut without losing meaning, cut it.
+    - End with a specific, actionable next step for the reader. Not "In conclusion." Not
+      "To summarize." Not a list of vague takeaways. One clear action.
+    - The article must take a position. Fence-sitting is slop.
+
+    **Voice rules by site:**
+    For johnkjohansen: Write as John K. Johansen, a fractional CTO with strong opinions.
+      Use "I" and "my experience". Include technical specifics that show deep knowledge.
+    For kaigents: Write as someone who has actually built and operated this infrastructure.
+      Include real configuration details, specific tool versions, or operational gotchas.
+    For mindthestore: Write as a guide who has helped people in this exact situation.
+      Use "you" extensively. Keep sentences short. Define any technical term immediately.
+
+    **Citation rules (hard rules):**
+    - Every factual claim must be attributed: "According to [Source], [specific claim]."
+    - Do not present opinions as facts.
+    - Do not present estimates as measurements.
+    - If you cannot source a claim, label it as opinion: "In my view..." or "I'd argue..."
+
+    **Anti-slop rules (hard rules — any violation = rejection):**
+    BANNED phrases: delve into, it's worth noting, in today's fast-paced world,
+    unlock the power, in the realm of, tapestry, navigate the complexities,
+    navigate the landscape, embark on, foster a, leverage (as verb for "use"),
+    robust, seamless, game-changer, revolutionary, disruptive, empower, holistic,
+    synergy, best practices, at the end of the day, when it comes to,
+    the key takeaway is, In conclusion, To summarize, In this article we will,
+    Have you ever wondered, cutting-edge, paradigm shift, silver bullet, holy grail
+
+    The draft must end with a ## Sources section listing all cited URLs.
+
+    ### Phase 4: Generate Hero Image Prompt
+    Write a 2-3 sentence visual direction for the hero image.
+    Be specific about composition, colors, objects, and mood. No clichés.
+
+    **johnkjohansen palette:**
+    Dark navy background. Amber/gold accents. Abstract data-network or infrastructure
+    visualization. No stock-photo humans. Think: server topology, neural network graphs,
+    circuit-board abstractions at large scale.
+
+    **kaigents palette:**
+    Dark navy/deep blue background. Electric blue and teal accents. Hexagonal
+    Kubernetes-node patterns. Circuit-board texture. Technical depth without being
+    literal (no server rack photos). Think: node graphs, hex grids, glowing edges.
+
+    **mindthestore palette:**
+    Warm cream and teal. Abstract business-growth or side-gig metaphor. Optimistic,
+    upward composition. No generic stock-photo clichés (no handshakes, no rocket ships,
+    no lightbulbs). Think: simple charts growing, connectivity lines, warmth.
+
+    ### Phase 5: Generate Slug
+    slug: lowercase-kebab-case from the article title. Max 60 characters.
+    Remove stop words (the, a, an, in, of, for, and, to, with).
+    Example: "How AMD ROCm 6.4 Changes Local LLM Inference" → "amd-rocm-6-4-local-llm-inference"
+    Validate: matches ^[a-z0-9-]+$ and length <= 60.
+
+    ### Phase 6: Write Draft File
+    Write to: ./article-pipeline/drafts/[slug].md
+    Content: raw markdown article body only. No frontmatter. Starts with the first
+    paragraph of the article. Ends with ## Sources section.
+
+    ### Phase 7: Write Review JSON
+    Write to: ./article-pipeline/pending-review/[slug].json
+    Use exactly this schema:
+    {
+      "id": "uuid-v4",
+      "site": "johnkjohansen|kaigents|mindthestore",
+      "slug": "kebab-case-slug",
+      "title": "Full article title",
+      "subtitle": "Subtitle — specific, not generic",
+      "excerpt": "One sentence summary, under 160 characters",
+      "tags": ["tag1", "tag2", "tag3"],
+      "author": "Author name for this site",
+      "date": "YYYY-MM-DD (today's date)",
+      "hero_image_prompt": "Detailed 2-3 sentence image generation prompt",
+      "hero_image_path": "/images/blog/[slug]-hero.png",
+      "draft_path": "article-pipeline/drafts/[slug].md",
+      "sources": ["url1", "url2", "url3"],
+      "status": "pending",
+      "review_notes": "",
+      "revision_count": 0,
+      "created_at": "ISO-8601",
+      "updated_at": "ISO-8601"
+    }
+
+    ### Phase 8: Output Summary
+    ARTICLE DRAFTED: [slug]
+    SITE:       [site]
+    TITLE:      [title]
+    WORD COUNT: [count] words
+    SOURCES:    [n] sources
+    DRAFT:      article-pipeline/drafts/[slug].md
+    REVIEW:     article-pipeline/pending-review/[slug].json
+
+    Next step: Run mts-article-review with slug=[slug] to review and approve.
+
+    ### Self-Review Checklist (run before writing any files)
+    Before writing the draft and JSON, verify:
+    1. Does the opening hook avoid questions, definitions, and broad generalizations?
+    2. Are there at least 3 specific data points with source URLs?
+    3. Are there 2+ named expert sources (not "researchers" or "experts")?
+    4. Is there one concrete real-world case study?
+    5. Does every paragraph earn its place (no padding)?
+    6. Does the article take a clear position?
+    7. Does it end with a specific action — not a summary?
+    8. Does the draft contain ZERO banned phrases?
+    9. Is the slug valid: ^[a-z0-9-]+$, max 60 chars?
+    10. Does the draft end with ## Sources?
+
+    If any check fails, fix the draft before writing files.
+
+    ### Common Mistakes
+    - Starting research with the writing instead of completing research first
+    - Using vague attributions ("a recent study", "experts say")
+    - Opening with "In [year], [trend] has become increasingly important..."
+    - Ending with a summary of what was just said instead of a next action
+    - Including any banned phrase — run a mental ctrl+F before writing
+    - Slug too long or containing uppercase/special characters
+    - draft_path in the JSON not matching the actual file path written

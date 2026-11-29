@@ -1,0 +1,69 @@
+Product/Company Name: Kaigents
+
+Domain: kaigents.dev
+
+Site Type: Platform marketing site (developer-focused with product marketing elements)
+
+Product Description:
+Kaigents is a Kubernetes-native platform for building, running, and operating AI agents in production environments. It is optimized for low total cost of ownership with a focus on AMD Ryzen AI hardware and sovereign (local, on-prem) AI compute.
+
+Kaigents treats AI agents as first-class Kubernetes resources. If you know how to operate a Kubernetes cluster, you already know how to operate Kaigents. Agents are declaratively defined, governed, observable, cost-aware, and portable across environments.
+
+Key differentiators:
+- Kubernetes-native: Agents, Skills, Tasks, Processes, and Runs are all CRDs. GitOps-friendly.
+- Sovereign AI compute: Runs local open-weights LLMs (Qwen3.6-35B, Qwen3-Coder-30B) on commodity hardware. No per-token API costs. No vendor lock-in.
+- Skills system: Process-adherence playbooks that constrain agent output to quality gates. Agents follow defined methodologies instead of free-form generation.
+- Durable execution: Powered by Temporal. Long-running agent tasks survive restarts, network failures, and cluster disruptions.
+- S3 artifact storage: Durable storage for agent outputs, reports, and generated content (Ceph RGW compatible).
+- Hybrid execution: Route workloads across CPU, GPU, and NPU to maximize hardware utilization and minimize cost.
+- Agent memory: Short-term case files and long-term episodic memory for cross-request recall.
+- Quality gates: Human-in-the-loop approval, automated quality checks, and rework cycles.
+- Open source: MIT licensed core (Kaigents engine, KaiManager governance, KaiCatalog registry).
+
+Target Audience:
+Primary: Platform engineers and AI application developers who want to run AI agents in production without per-token API costs or vendor lock-in. They know Kubernetes and want a declarative, GitOps-friendly way to manage agent workloads.
+Secondary: SRE/ops teams who need observability, traceability, and governance for AI agent workloads. Small businesses and solo developers who want sovereign AI on commodity hardware.
+Tertiary: Technical decision-makers evaluating AI agent platforms for their organization.
+
+Cross-Linking Requirements:
+This site is part of a three-site ecosystem:
+1. kaigents.dev (this site) — Platform/technology site. Explains what Kaigents is, how it works, and how to get started. Links to mindthestore.ai as the first customer/case study of the platform.
+2. mindthestore.ai — Service/customer site. AI-run micro-influencer business service built on Kaigents. Links to kaigents.dev as the underlying platform technology.
+3. johnkjohansen.com — Personal brand and Gig Zero case study. The first "gig" built on the Kaigents platform. Links to both kaigents.dev (platform) and mindthestore.ai (service).
+
+Each site should link to the other two in its footer and in relevant content sections.
+
+Brand Voice:
+- Personality: Precise, technical, opinionated, practical. Not corporate. Not buzzword-heavy.
+- Tone: Direct and confident. Written by an engineer for engineers. Assumes intelligence.
+- Point of view: First person plural ("we") for platform decisions, second person ("you") for reader guidance.
+- Language: Contractions are fine. Technical jargon is fine when it is the right term. No AI-tell phrases (banned: delve into, unlock the power, seamless, robust, leverage, game-changer, cutting-edge, revolutionary, empower, holistic, synergy, best practices, at the end of the day, when it comes to, in today's fast-paced world, in the realm of, tapestry, navigate the complexities, embark on, foster a).
+- Opinion: We believe sovereign AI compute on commodity hardware is the future. Cloud LLM APIs are useful for prototyping but economically unsustainable for production agent workloads. This opinion should come through in the content.
+
+Accessibility Requirements:
+- WCAG 2.1 AA compliance
+- 18px base font size (developer-friendly but accessible)
+- High contrast color scheme
+- Keyboard navigation
+- Semantic HTML throughout
+
+Special Features/Pages Needed:
+- Homepage: Hero with value proposition, key features, get started CTA
+- How It Works: Architecture overview, CRD model, execution flow
+- Skills: Explanation of the Skills system with examples
+- Getting Started: Quick start guide (cluster requirements, install, first agent)
+- Documentation: Links to detailed docs (can be external links to existing docs)
+- Showcase: Real-world use cases including MindTheStore.ai as Gig Zero case study
+- About: The team and the vision
+
+Competitor Context (for research):
+- CrewAI (crewai.com) — Agent orchestration framework, Python-based, not Kubernetes-native
+- LangChain/LangGraph — Agent framework, not a production platform
+- AutoGen (Microsoft) — Multi-agent conversation framework
+- Dify (dify.ai) — LLM application platform
+- Semantic Kernel (Microsoft) — SDK for AI orchestration
+
+The key differentiation from all competitors is: Kubernetes-native CRD model, sovereign AI compute (local LLMs, no API costs), and the Skills quality-gate system. None of the competitors run on Kubernetes natively or support local LLMs as a first-class citizen.
+
+Pricing/Model:
+Kaigents core platform is MIT licensed and free to self-host. A managed service layer and commercial playbooks (e.g., Kairon Retail) are available under commercial license. The site should mention open source status clearly but does not need a pricing table — this is a developer platform site, not a SaaS product page.

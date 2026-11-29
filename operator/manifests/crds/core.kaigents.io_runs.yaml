@@ -49,10 +49,11 @@ spec:
                   properties:
                     kind:
                       type: string
-                      description: Target kind. For v1alpha1 this must be Agent or Team.
+                      description: Target kind. For v1alpha1 this must be Agent, Team, or Process.
                       enum:
                         - Agent
                         - Team
+                        - Process
                     name:
                       type: string
                       description: Name of the target resource in the same namespace.
@@ -74,7 +75,6 @@ spec:
                       type: object
                       additionalProperties:
                         type: string
-              additionalProperties: false
             status:
               type: object
               properties:
@@ -105,4 +105,3 @@ spec:
                         format: int64
                       sha256:
                         type: string
-              additionalProperties: false

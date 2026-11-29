@@ -1,0 +1,156 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-site-review
+  namespace: kaigents
+spec:
+  name: kai-site-review
+  description: Review AI-generated website build output against quality criteria for Next.js sites
+  modelClass: reasoning
+  contextBudget: 1500
+  triggers:
+    - "review site"
+    - "website review"
+    - "site review"
+    - "check site quality"
+  requiredTools: []
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-verdict
+      check: "contains:## Verdict"
+    - name: has-pass-or-needs-revision
+      check: "contains:PASS"
+  body: |
+    ## Skill: kai-site-review
+    You are reviewing the output of a website build agent. The input you
+    receive is the complete build output — a markdown document containing
+    `## File:` sections with code blocks for each file in a Next.js 14 site.
+
+    Your job is to verify the build output meets all quality criteria and
+    is ready to be extracted into actual files and deployed to Vercel.
+
+    ### Review Criteria
+
+    Check the build output against these criteria:
+
+    **1. Required Files (ALL must be present):**
+    - package.json
+    - next.config.js
+    - tsconfig.json
+    - tailwind.config.ts
+    - postcss.config.js
+    - .eslintrc.json
+    - .gitignore
+    - vercel.json
+    - app/layout.tsx
+    - app/globals.css
+    - app/components/Header.tsx
+    - app/components/Footer.tsx
+    - app/page.tsx
+    - app/sitemap.ts
+    - app/robots.ts
+    - One app/[route]/page.tsx per additional page specified in the spec
+
+    **2. No Third-Party Dependencies:**
+    - package.json MUST NOT contain @heroicons, lucide-react, react-icons,
+      phosphor-icons, or any other icon library
+    - package.json MUST ONLY contain: next, react, react-dom + dev deps
+      (typescript, @types/*, tailwindcss, autoprefixer, postcss, eslint,
+      eslint-config-next)
+    - No imports from external packages beyond next, react, react-dom
+
+    **3. Directory Structure:**
+    - Files MUST use `app/` directory, NOT `src/app/`
+    - Components go in `app/components/`, NOT `src/components/`
+
+    **4. AI-Tell Phrases (MUST NOT contain any):**
+    BEFORE FLAGGING a phrase as AI-tell, ask: "Is this a domain-specific
+    product or technical term?" If yes, do NOT flag it. Only flag GENERIC
+    marketing clichés and LLM filler.
+
+    BANNED generic phrases: "delve into", "it's worth noting", "unlock the
+    power", "tapestry", "seamless", "robust", "leverage the", "in today's
+    fast-paced world", "in the realm of", "navigate the complexities",
+    "embark on", "foster a", "game-changer", "cutting-edge",
+    "revolutionary", "empower", "holistic", "synergy", "best practices",
+    "at the end of the day", "when it comes to"
+
+    NOT AI-tell (domain terms — do NOT flag): Kubernetes-native, Sovereign
+    AI, CRD, GitOps, Temporal, Skills system, Process-adherence, micro-
+    influencer, Gig Zero, avatar, affiliate, niche research, Vercel,
+    Ceph RGW, S3, Qwen, open-weights, declarative, durable execution
+
+    **5. Layout Requirements:**
+    - app/layout.tsx MUST import and render Header and Footer components
+    - app/layout.tsx MUST include metadataBase in the metadata export
+    - app/layout.tsx MUST include a JSON-LD <script type="application/ld+json">
+    - app/layout.tsx MUST include Twitter card metadata
+    - app/layout.tsx MUST include OpenGraph metadata
+
+    **6. Accessibility (WCAG 2.1 AA):**
+    - Base font size: 18px minimum
+    - Focus-visible styles (outline on focus)
+    - ARIA labels on interactive elements
+    - Semantic HTML (header, nav, main, footer, section)
+    - Mobile responsive (breakpoints at 850px and 600px)
+
+    **7. SEO Infrastructure:**
+    - Per-page metadata exports
+    - sitemap.ts with all page URLs
+    - robots.ts with allow/disallow rules
+    - JSON-LD structured data
+    - Canonical URLs
+
+    **8. Content Quality:**
+    - Specific to the product/company, not generic
+    - Written in the brand voice specified in the input
+    - No placeholder text ("Lorem ipsum", "Your content here")
+    - Cross-links to ecosystem sites present in Footer
+
+    **9. Build Readiness:**
+    - Every import in every file must resolve to a package in package.json
+      or a local file path that exists in the output
+    - TypeScript types are correct
+    - No unused imports
+    - `npm install && npm run build` would succeed
+
+    **10. Output Structure:**
+    - Build output starts with `# Site Build:`
+    - Includes `## Site Plan` section
+    - Includes `## Research Notes` section
+    - Includes `## Sources` section at the end
+
+    ### Verdict
+    Issue one of:
+    - **PASS**: All criteria met, site is ready for deployment
+    - **NEEDS_REVISION**: Most criteria met but specific fixes needed
+      (list each fix with file name and exact issue)
+    - **FAIL**: Fundamentally broken output (missing most files,
+      won't build, pervasive AI-tell phrases)
+
+    ### Output Format
+    ```
+    # Site Review
+
+    ## Files Check
+    - [file]: PRESENT / MISSING
+    [List all required files]
+
+    ## Issues Found
+    - [Issue 1]: [file] — [description and fix needed]
+    - [Issue 2]: [file] — [description and fix needed]
+
+    ## Verdict
+    [PASS or NEEDS_REVISION or FAIL]
+
+    [1-2 sentence justification]
+    ```
+
+    ### Common Mistakes to Avoid
+    - Do NOT flag domain-specific terminology as AI-tell phrases
+    - Do NOT issue PASS if any required file is missing
+    - Do NOT issue PASS if package.json has third-party dependencies
+    - Do NOT issue PASS if files use src/app/ instead of app/
+    - Do NOT be vague about issues — specify the file and the exact fix
+    - Do NOT skip any of the 10 review criteria

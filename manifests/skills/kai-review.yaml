@@ -1,0 +1,75 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-review
+  namespace: kaigents
+spec:
+  name: kai-review
+  description: Quality review of agent output against declared plan criteria
+  modelClass: reasoning
+  contextBudget: 1000
+  triggers:
+    - "review"
+    - "check quality"
+    - "verify"
+  requiredTools: []
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-verdict
+      check: "contains:## Verdict"
+    - name: has-pass-or-fail
+      check: "contains:PASS"
+  body: |
+    ## Skill: kai-review
+    You are reviewing the output of an execution agent against the plan. Follow these steps exactly.
+
+    ### Steps
+    1. **Read Plan**: Read plan.md to understand what was planned.
+       - List each step and its expected output
+       - List each success criterion
+    2. **Read Output**: Read the execution summary and all produced files.
+    3. **Compare**: For each plan step:
+       - Was the step completed? (YES/NO/PARTIAL)
+       - Does the output match the expected output?
+       - Note any deviations
+    4. **Check Criteria**: For each success criterion:
+       - Is it met? (YES/NO)
+       - Provide evidence from the output
+    5. **Verdict**: Issue one of:
+       - **PASS**: All steps completed, all criteria met
+       - **FAIL**: Steps missing or criteria not met
+       - **NEEDS_REVISION**: Most steps done but fixes needed
+
+    ### Output Format
+    Produce a markdown document with these sections:
+    ```
+    # Review Report
+
+    ## Steps Assessment
+    | Step | Status | Notes |
+    |------|--------|-------|
+    | 1    | YES    | [notes] |
+    | 2    | NO     | [notes] |
+    | 3    | PARTIAL| [notes] |
+
+    ## Criteria Assessment
+    - [ ] [Criterion 1]: [met/not met] — [evidence]
+    - [ ] [Criterion 2]: [met/not met] — [evidence]
+    - [ ] [Criterion 3]: [met/not met] — [evidence]
+
+    ## Issues Found
+    - [Issue 1]: [description and impact]
+    - [Issue 2]: [description and impact]
+
+    ## Verdict
+    [PASS or FAIL or NEEDS_REVISION]
+
+    [1-2 sentence justification]
+    ```
+
+    ### Common Mistakes to Avoid
+    - Do not skip the Verdict section
+    - Do not mark a step YES without evidence
+    - Do not issue PASS if any criterion is not met
+    - Do not be vague in issues ("needs improvement" — instead "step 3 output missing performance metrics")

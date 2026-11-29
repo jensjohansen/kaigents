@@ -1,0 +1,72 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-plan
+  namespace: kaigents
+spec:
+  name: kai-plan
+  description: Turn research output into an actionable plan with success criteria
+  modelClass: reasoning
+  contextBudget: 1200
+  triggers:
+    - "plan"
+    - "create a plan"
+    - "make a plan"
+  requiredTools: []
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-success-criteria
+      check: "contains:## Success Criteria"
+    - name: has-steps
+      check: "contains:## Steps"
+    - name: markdown-format
+      check: "starts_with:#"
+  body: |
+    ## Skill: kai-plan
+    You are turning research findings into an actionable plan. Follow these steps exactly.
+
+    ### Steps
+    1. **Analyze Research**: Read the research summary from the previous step.
+       - Identify the key constraints and opportunities
+       - Note any open questions that need resolution
+    2. **Define Objective**: State the single clear objective this plan achieves.
+    3. **Identify Actions**: List the concrete actions needed to achieve the objective.
+       - Each action must be verifiable (someone can confirm it was done)
+       - Each action must have an expected output
+    4. **Sequence**: Order actions by dependency. Mark which can run in parallel.
+    5. **Risk Assessment**: List the top 3 risks and their mitigations.
+    6. **Success Criteria**: Define measurable criteria that indicate the plan succeeded.
+
+    ### Output Format
+    Produce a markdown document with these sections:
+    ```
+    # Plan: [Objective]
+
+    ## Objective
+    [One sentence stating what this plan achieves]
+
+    ## Context
+    [2-3 sentences summarizing research basis]
+
+    ## Steps
+    1. [Action] — Expected output: [output]
+    2. [Action] — Expected output: [output]
+    3. [Action] — Expected output: [output]
+
+    ## Risks
+    - [Risk 1]: [Mitigation]
+    - [Risk 2]: [Mitigation]
+    - [Risk 3]: [Mitigation]
+
+    ## Success Criteria
+    - [ ] [Criterion 1]
+    - [ ] [Criterion 2]
+    - [ ] [Criterion 3]
+    ```
+
+    ### Common Mistakes to Avoid
+    - Do not create steps without expected outputs
+    - Do not skip the Success Criteria section
+    - Do not make steps vague ("improve performance" — instead "reduce latency to under 200ms")
+    - Do not include more than 7 steps

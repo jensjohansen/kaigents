@@ -35,6 +35,10 @@ KaiCLI is the primary user-facing surface for platform engineers and AI applicat
 | `kaigents mcp mirror` | Pre-fetch catalog for air-gapped use | **New** |
 | `kaigents timeline` | Render run history (v1 functionality) | Existing |
 | `kaigents artifact` | Fetch run artifacts (v1 functionality) | Existing |
+| `kaigents skill list` | List deployed skills | **New** |
+| `kaigents skill apply -f` | Apply a skill manifest | **New** |
+| `kaigents skill validate -f` | Validate a skill manifest (Rust-native) | **New** |
+| `kaigents skill inspect [name]` | Show skill details, model affinity, required tools, quality gates | **New** |
 
 ## 4. Architecture Consistency
 - **Persistence**: Queries RethinkDB (via KaiManager/KaiCatalog APIs) for state; does not perform local Git operations.

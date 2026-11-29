@@ -61,7 +61,13 @@ Continuous monitoring of regulatory requirements, policy adherence tracking, aud
 
 ## How managed teams are delivered
 
-Each managed team is delivered as a set of Kaigents resources (CRDs) into a dedicated namespace in your cluster, or optionally hosted by us. You retain full observability — every run, every tool call, every artifact, and every human-approval event is visible in your Kaigents dashboard and your existing Prometheus/Loki/Grafana stack.
+Each managed team is delivered as a set of Kaigents resources (CRDs) into a dedicated namespace in your cluster, or optionally hosted by us. A managed team ships with three layers:
+
+- **Memory** — pre-trained vectors, episodes, and beliefs relevant to the team's domain (what the team knows).
+- **Skills** — pre-built methodology bundles (Skill CRDs) that ensure process adherence and output quality (how the team works).
+- **Models** — recommended model configurations tuned for the team's tasks (the engine).
+
+You retain full observability — every run, every tool call, every artifact, every skill invocation, and every human-approval event is visible in your Kaigents dashboard and your existing Prometheus/Loki/Grafana stack.
 
 You own the data. We operate the team.
 

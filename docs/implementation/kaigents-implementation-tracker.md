@@ -483,3 +483,123 @@ including 4 NebulaGraph unreachable tests + 19 memory unit tests +
 4 integration tests), 0 failures, 0 warnings, both default and
 rethinkdb builds. The codebase now delivers completely to the PRD,
 tech design, and implementation plan with no deferred or future items.
+
+## Milestone 13: Skills Subsystem (process adherence for local models)
+
+*Design basis: ITD-21, Architecture Section 7a, Domain Model Section 3b*
+
+### 13A. Skill CRD (Go types + CRD manifest + controller + Rust types)
+
+- [x] Go types: `SkillSpec`, `SkillStatus`, `Skill`, `SkillList` in `operator/api/core/v1alpha1/skill_types.go`
+- [x] CRD manifest: `operator/manifests/crds/core.kaigents.io_skills.yaml`
+- [x] SkillReconciler: `operator/internal/controllers/skill_controller.go` — validates skill content on apply (size, name slug, description length, model class)
+- [x] Register SkillReconciler in `operator/internal/controllers/setup.go`
+- [x] Rust types: `SkillSpec` in `engine/crates/kaigents-core/src/resources.rs`
+- [x] Unit tests for Go types (DeepCopy, serialization)
+- [x] Unit tests for Rust types (serialization, deserialization)
+
+Acceptance criteria:
+
+- [x] A Skill CRD can be applied via `kubectl apply` and validated by the operator.
+
+Push checkpoint:
+
+- [x] Push after CRD compiles, controller validates, and tests pass.
+
+### 13B. Task/Agent spec extensions + ExecutionContract extension
+
+- [x] `TaskSpec` gains `skillRef` field (Go + Rust)
+- [x] `AgentSpec` gains `defaultSkillRef` field (Go + Rust)
+- [x] `ExecutionContract` gains `skillBody` and `skillModelClass` fields (Go + Rust)
+- [x] CRD manifests updated for Task and Agent
+- [x] Unit tests for extended types
+
+Acceptance criteria:
+
+- [x] Task and Agent CRDs accept `skillRef` / `defaultSkillRef` fields.
+- [x] ExecutionContract serializes/deserializes skill fields correctly in both Go and Rust.
+
+Push checkpoint:
+
+- [x] Push after spec extensions compile and tests pass on both sides.
+
+### 13C. Run controller resolution (Task → Skill → inject into contract)
+
+- [x] Run controller resolves `Task.spec.skillRef` → Skill → injects `spec.body` into `ExecutionContract.skillBody`
+- [x] Run controller resolves `Task.spec.skillRef` (or fallback to `Agent.spec.defaultSkillRef`) → Skill → injects `spec.modelClass` into `ExecutionContract.skillModelClass`
+- [ ] Run controller resolves Skill → injects `spec.requiredTools` into tool provisioning
+- [x] Run controller emits a `SkillResolved` timeline event when a skill is applied
+- [x] Unit tests for resolution logic
+
+Acceptance criteria:
+
+- [x] A Task with `skillRef` produces a run where the skill body is injected into the ExecutionContract.
+- [x] A `SkillResolved` event appears on the run timeline.
+
+Push checkpoint:
+
+- [x] Push after resolution logic is test-locked and timeline events are emitted.
+
+### 13D. Context Manager integration (skill body as Core-tier context item)
+
+- [x] Context Manager accepts `skill_body: Option<String>` parameter in `fit_to_budget` / `assemble_context`
+- [x] Skill body injected as `ContextItem` with `tier: Core`, placed after system prompt, before task state
+- [x] Skill body budget-fitted alongside other Core items
+- [x] `ContextAssembled` timeline event includes skill body presence and token estimate
+- [x] Unit tests for skill body context injection
+
+Acceptance criteria:
+
+- [x] A run with a skill produces a `ContextAssembled` event showing the skill body in the included context.
+
+Push checkpoint:
+
+- [x] Push after Context Manager integration is test-locked.
+
+### 13E. Runner quality gate checking + timeline events
+
+- [x] Runner receives skill quality gates from ExecutionContract
+- [x] After model execution, runner checks each declared quality gate
+- [x] `SkillGateChecked` timeline events emitted with gate name, check expression, pass/fail result
+- [x] Unit tests for quality gate checking
+
+Acceptance criteria:
+
+- [x] Skill-declared quality gates are checked and `SkillGateChecked` events emitted to the run timeline.
+
+Push checkpoint:
+
+- [x] Push after quality gate checking is test-locked and events are emitted.
+
+### 13F. CLI skill subcommands
+
+- [x] `kaigents skill list` — list deployed skills
+- [x] `kaigents skill apply -f <file>` — apply a skill manifest
+- [x] `kaigents skill validate -f <file>` — validate a skill manifest (Rust-native)
+- [x] `kaigents skill inspect <name>` — show skill details, model affinity, required tools, quality gates
+- [x] Unit tests for CLI commands
+
+Acceptance criteria:
+
+- [x] CLI can list, apply, validate, and inspect skills.
+
+Push checkpoint:
+
+- [x] Push after CLI commands are demoable end-to-end.
+
+### 13G. First skills + end-to-end test
+
+- [x] `kai-research` skill: structured web research with source triage, output format, quality gates
+- [x] `kai-plan` skill: turn research output into actionable plan with success criteria
+- [x] `kai-review` skill: quality review of agent output against declared criteria
+- [x] End-to-end test: Run with skill executed by Qwen3.6-35B-A3B, artifact stored in Ceph S3
+- [ ] Process adherence validation: compare output quality with skill vs. without skill
+
+Acceptance criteria:
+
+- [x] A Qwen3.6-35B-A3B model executing a skill produces structured output matching the skill's declared output format.
+- [ ] A weaker model (Qwen3.6) executing a skill produces output of comparable or better quality than the same model without the skill.
+
+Push checkpoint:
+
+- [ ] Push after process adherence validation is complete.

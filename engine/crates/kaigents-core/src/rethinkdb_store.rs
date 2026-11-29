@@ -516,6 +516,34 @@ fn timeline_event_to_document(event: &TimelineEvent) -> Result<serde_json::Value
                 serde_json::Value::String(episode_id.clone()),
             );
         }
+        EventType::SkillResolved {
+            skill_name,
+            model_class,
+        } => {
+            payload.insert(
+                "skill_name".to_string(),
+                serde_json::Value::String(skill_name.clone()),
+            );
+            payload.insert(
+                "model_class".to_string(),
+                serde_json::Value::String(model_class.clone()),
+            );
+        }
+        EventType::SkillGateChecked {
+            gate_name,
+            passed,
+            detail,
+        } => {
+            payload.insert(
+                "gate_name".to_string(),
+                serde_json::Value::String(gate_name.clone()),
+            );
+            payload.insert("passed".to_string(), serde_json::Value::Bool(*passed));
+            payload.insert(
+                "detail".to_string(),
+                serde_json::Value::String(detail.clone()),
+            );
+        }
         _ => {}
     }
 
@@ -597,6 +625,8 @@ fn event_type_name(event_type: &EventType) -> String {
         EventType::ModelFailed { .. } => "ModelFailed".to_string(),
         EventType::ArtifactProduced { .. } => "ArtifactProduced".to_string(),
         EventType::ContextAssembled { .. } => "ContextAssembled".to_string(),
+        EventType::SkillResolved { .. } => "SkillResolved".to_string(),
+        EventType::SkillGateChecked { .. } => "SkillGateChecked".to_string(),
         EventType::MemoryConsolidated { .. } => "MemoryConsolidated".to_string(),
     }
 }
@@ -700,6 +730,34 @@ fn event_type_from_name(name: &str, doc: &serde_json::Value) -> Result<EventType
                 .to_string();
             Ok(EventType::MemoryConsolidated { episode_id })
         }
+        "SkillResolved" => {
+            let skill_name = doc["payload"]["skill_name"]
+                .as_str()
+                .ok_or_else(|| "SkillResolved missing skill_name".to_string())?;
+            let model_class = doc["payload"]["model_class"]
+                .as_str()
+                .ok_or_else(|| "SkillResolved missing model_class".to_string())?;
+            Ok(EventType::SkillResolved {
+                skill_name: skill_name.to_string(),
+                model_class: model_class.to_string(),
+            })
+        }
+        "SkillGateChecked" => {
+            let gate_name = doc["payload"]["gate_name"]
+                .as_str()
+                .ok_or_else(|| "SkillGateChecked missing gate_name".to_string())?;
+            let passed = doc["payload"]["passed"]
+                .as_bool()
+                .ok_or_else(|| "SkillGateChecked missing passed".to_string())?;
+            let detail = doc["payload"]["detail"]
+                .as_str()
+                .ok_or_else(|| "SkillGateChecked missing detail".to_string())?;
+            Ok(EventType::SkillGateChecked {
+                gate_name: gate_name.to_string(),
+                passed,
+                detail: detail.to_string(),
+            })
+        }
         _ => Err(format!("Unknown event_type: {name}")),
     }
 }
@@ -795,6 +853,30 @@ fn document_to_stored_artifact_record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skill_timeline_events_round_trip() {
+        let run_id = RunId::new();
+        for event_type in [
+            EventType::SkillResolved {
+                skill_name: "mts-article-research".to_string(),
+                model_class: "coding".to_string(),
+            },
+            EventType::SkillGateChecked {
+                gate_name: "sources".to_string(),
+                passed: false,
+                detail: "unverified citation".to_string(),
+            },
+        ] {
+            let event = TimelineEvent::new(run_id.clone(), event_type);
+            let document = timeline_event_to_document(&event).unwrap();
+            let restored = document_to_timeline_event(document).unwrap();
+            assert_eq!(
+                serde_json::to_value(&event.event_type).unwrap(),
+                serde_json::to_value(&restored.event_type).unwrap()
+            );
+        }
+    }
 
     #[tokio::test]
     #[ignore]

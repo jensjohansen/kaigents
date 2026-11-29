@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	corev1alpha1 "github.com/jensjohansen/kaigents/operator/api/core/v1alpha1"
@@ -53,6 +54,17 @@ func deriveMCPServerURL(server *corev1alpha1.MCPServer, namespace string) string
 	return ""
 }
 
+func (r *RunReconciler) resolveSkill(ctx context.Context, skillRef, namespace string) (*corev1alpha1.Skill, bool) {
+	if skillRef == "" {
+		return nil, false
+	}
+	skill := &corev1alpha1.Skill{}
+	if err := r.Client.Get(ctx, types.NamespacedName{Name: skillRef, Namespace: namespace}, skill); err != nil {
+		return nil, false
+	}
+	return skill, true
+}
+
 // RunReconciler reconciles Run resources.
 type RunReconciler struct {
 	Client client.Client
@@ -79,6 +91,47 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 	}
 
 	if !jobExists {
+		if run.Status.Phase == "Queued" {
+			activeRuns := &corev1alpha1.RunList{}
+			if err := r.Client.List(ctx, activeRuns, client.InNamespace(req.Namespace)); err == nil {
+				activeCount := 0
+				for _, ar := range activeRuns.Items {
+					if ar.Name == run.Name {
+						continue
+					}
+					if ar.Status.Phase == "Running" || ar.Status.Phase == "Pending" {
+						activeCount++
+					}
+				}
+				if activeCount > 0 {
+					return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
+				}
+			}
+		} else {
+			maxConcurrent := 1
+			if v := os.Getenv("KAIGENTS_MAX_CONCURRENT_RUNS"); v != "" {
+				if n, err := strconv.Atoi(v); err == nil && n > 0 {
+					maxConcurrent = n
+				}
+			}
+			activeRuns := &corev1alpha1.RunList{}
+			if err := r.Client.List(ctx, activeRuns, client.InNamespace(req.Namespace)); err == nil {
+				activeCount := 0
+				for _, ar := range activeRuns.Items {
+					if ar.Name == run.Name {
+						continue
+					}
+					if ar.Status.Phase == "Running" || ar.Status.Phase == "Pending" {
+						activeCount++
+					}
+				}
+				if activeCount >= maxConcurrent {
+					_ = r.updateRunStatus(ctx, run, "Queued", "Waiting for concurrent runs to complete", corev1alpha1.ConditionReady, "False")
+					return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
+				}
+			}
+		}
+
 		runnerImage := os.Getenv("KAIGENTS_RUNNER_IMAGE")
 		if runnerImage == "" {
 			runnerImage = "busybox:1.36"
@@ -95,6 +148,11 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 		resolvedNodeSelector := make(map[string]string)
 		resolvedContextWindowSize := int32(0)
 		preferredWindow := int32(0)
+		resolvedSkillName := ""
+		resolvedSkillBody := ""
+		resolvedSkillModelClass := ""
+		var resolvedSkillQualityGates []corev1alpha1.SkillQualityGate
+		var resolvedCredentialSecretRefs []string
 
 		if run.Spec.Routing != nil {
 			preferredWindow = run.Spec.Routing.PreferredContextWindow
@@ -111,7 +169,10 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 
 		if run.Spec.Target.Kind == "Agent" {
 			agent := &corev1alpha1.Agent{}
-			if err := r.Client.Get(ctx, types.NamespacedName{Name: run.Spec.Target.Name, Namespace: req.Namespace}, agent); err == nil {
+			if err := r.Client.Get(ctx, types.NamespacedName{Name: run.Spec.Target.Name, Namespace: req.Namespace}, agent); err != nil {
+				_ = r.updateRunStatus(ctx, run, "Failed", fmt.Sprintf("agent %q could not be resolved: %v", run.Spec.Target.Name, err), corev1alpha1.ConditionReconcileError, "True")
+				return ctrl.Result{}, nil
+			} else {
 				modelEndpointRef = firstNonEmpty(modelEndpointRef, agent.Spec.ModelEndpointRef)
 				resolvedModelName = firstNonEmpty(runModelName, agent.Spec.ModelName)
 				resolvedSystemPrompt = agent.Spec.SystemPrompt
@@ -167,8 +228,21 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 						}
 					}
 				}
-			} else {
-				resolvedModelName = runModelName
+			}
+
+			if skill, ok := r.resolveSkill(ctx, agent.Spec.DefaultSkillRef, req.Namespace); ok {
+				resolvedSkillName = skill.Spec.Name
+				resolvedSkillBody = skill.Spec.Body
+				resolvedSkillModelClass = skill.Spec.ModelClass
+				if skill.Spec.QualityGates != nil {
+					resolvedSkillQualityGates = append([]corev1alpha1.SkillQualityGate(nil), skill.Spec.QualityGates...)
+				}
+				if skill.Spec.CredentialSecretRefs != nil {
+					resolvedCredentialSecretRefs = append([]string(nil), skill.Spec.CredentialSecretRefs...)
+				}
+			} else if agent.Spec.DefaultSkillRef != "" {
+				_ = r.updateRunStatus(ctx, run, "Failed", fmt.Sprintf("agent skill %q could not be resolved", agent.Spec.DefaultSkillRef), corev1alpha1.ConditionReconcileError, "True")
+				return ctrl.Result{}, nil
 			}
 		} else if run.Spec.Target.Kind == "Process" {
 			process := &corev1alpha1.Process{}
@@ -215,6 +289,22 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 								}
 							}
 						}
+
+						skillRef := firstNonEmpty(task.Spec.SkillRef, agent.Spec.DefaultSkillRef)
+						if skill, ok := r.resolveSkill(ctx, skillRef, req.Namespace); ok {
+							resolvedSkillName = skill.Spec.Name
+							resolvedSkillBody = skill.Spec.Body
+							resolvedSkillModelClass = skill.Spec.ModelClass
+							if skill.Spec.QualityGates != nil {
+								resolvedSkillQualityGates = append([]corev1alpha1.SkillQualityGate(nil), skill.Spec.QualityGates...)
+							}
+							if skill.Spec.CredentialSecretRefs != nil {
+								resolvedCredentialSecretRefs = append([]string(nil), skill.Spec.CredentialSecretRefs...)
+							}
+						} else if skillRef != "" {
+							_ = r.updateRunStatus(ctx, run, "Failed", fmt.Sprintf("task skill %q could not be resolved", skillRef), corev1alpha1.ConditionReconcileError, "True")
+							return ctrl.Result{}, nil
+						}
 					}
 				}
 			} else {
@@ -253,6 +343,10 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 			SearchToolName:    resolvedSearchToolName,
 			ReadToolName:      resolvedReadToolName,
 			ContextWindowSize: uint32(resolvedContextWindowSize),
+			SkillName:         resolvedSkillName,
+			SkillBody:         resolvedSkillBody,
+			SkillModelClass:   resolvedSkillModelClass,
+			SkillQualityGates: resolvedSkillQualityGates,
 		}
 
 		contractJSON, err := json.Marshal(contract)
@@ -278,11 +372,30 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 			"KAIGENTS_MCP_TIMEOUT_MS",
 			"KAIGENTS_TEMPORAL_ADAPTER_URL",
 			"KAIGENTS_QDRANT_URL",
+			"KAIGENTS_S3_ENDPOINT",
+			"KAIGENTS_S3_REGION",
+			"KAIGENTS_S3_BUCKET",
+			"KAIGENTS_S3_ACCESS_KEY",
+			"KAIGENTS_S3_SECRET_KEY",
+			"KAIGENTS_S3_FORCE_PATH_STYLE",
+			"KAIGENTS_MODEL_MAX_TOKENS",
 		}
 		for _, name := range passThroughEnvNames {
 			if value := os.Getenv(name); value != "" {
 				jobEnv = append(jobEnv, corev1.EnvVar{Name: name, Value: value})
 			}
+		}
+
+		var jobEnvFrom []corev1.EnvFromSource
+		for _, secretName := range resolvedCredentialSecretRefs {
+			if secretName == "" {
+				continue
+			}
+			jobEnvFrom = append(jobEnvFrom, corev1.EnvFromSource{
+				SecretRef: &corev1.SecretEnvSource{
+					LocalObjectReference: corev1.LocalObjectReference{Name: secretName},
+				},
+			})
 		}
 
 		job = &batchv1.Job{
@@ -311,6 +424,7 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 								Image:   runnerImage,
 								Command: []string{"kaigents", "runner"},
 								Env:     jobEnv,
+								EnvFrom: jobEnvFrom,
 							},
 						},
 					},

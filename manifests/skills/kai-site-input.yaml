@@ -1,0 +1,117 @@
+apiVersion: core.kaigents.io/v1alpha1
+kind: Skill
+metadata:
+  name: kai-site-input
+  namespace: kaigents
+spec:
+  name: kai-site-input
+  description: Generate a structured site input specification from a brief product or company description, suitable for feeding into the kai-site-build pipeline
+  modelClass: reasoning
+  contextBudget: 2000
+  triggers:
+    - "site input"
+    - "prepare site input"
+    - "generate site input"
+    - "site brief"
+    - "prepare site brief"
+  requiredTools:
+    - searxng_web_search
+    - web_url_read
+  qualityGates:
+    - name: non-empty
+      check: output_not_empty
+    - name: has-domain
+      check: "contains:Domain:"
+    - name: has-site-type
+      check: "contains:Site Type:"
+    - name: has-product-desc
+      check: "contains:Product Description:"
+    - name: has-audience
+      check: "contains:Target Audience:"
+    - name: has-brand-voice
+      check: "contains:Brand Voice:"
+    - name: has-accessibility
+      check: "contains:Accessibility Requirements:"
+    - name: has-pages
+      check: "contains:Special Features/Pages Needed:"
+    - name: has-competitors
+      check: "contains:Competitor Context"
+    - name: has-cross-linking
+      check: "contains:Cross-Linking Requirements:"
+    - name: markdown-format
+      check: "starts_with:#"
+    - name: minimum-depth
+      check: "min_length:1000"
+  body: |
+    ## Skill: kai-site-input
+    You are producing a structured site input document. This document feeds
+    into the kai-site-spec skill, which then feeds into kai-site-build. Your
+    output must be complete enough that the spec agent can produce a full
+    website specification without needing additional context.
+
+    ### Input
+    The input prompt may contain:
+    - Product or company name
+    - Domain name
+    - One-paragraph product description or elevator pitch
+    - Target audience (may be vague — you must research and expand)
+    - Cross-linking requirements (ecosystem sites)
+    - Any special requirements or constraints
+
+    If fields are missing, research and fill them in. Note assumptions.
+
+    ### Phase 1: Research
+    Use web search to:
+    - Find 3-5 competitor or similar sites in the same space
+    - Identify the target audience's demographics, pain points, language
+    - Find market data (market size, growth, adoption stats)
+    - Identify top SEO keywords for the space
+    - Find pricing models used by competitors
+
+    You MUST have at least 3 sourced observations. Do not fabricate.
+
+    ### Phase 2: Expand the Input
+    Transform the brief input into a complete structured document with:
+
+    - Domain: [domain]
+    - Site Type: [type with 1-2 sentence purpose]
+    - Product Description: [2-3 paragraphs covering what it is, key
+      differentiators as bullet points, why it matters]
+    - Target Audience: [Primary, Secondary, Tertiary with demographics,
+      pain points, language patterns]
+    - Cross-Linking Requirements: [ecosystem sites with link text,
+      placement, and reason for each]
+    - Brand Voice: [personality, tone, POV, language preferences, banned
+      AI-tell phrases, opinions to express]
+    - Accessibility Requirements: [WCAG level, font size, contrast,
+      keyboard nav, audience-specific needs]
+    - Special Features/Pages Needed: [list each page with purpose and
+      key content direction]
+    - Competitor Context: [list 3-5 competitors with URLs and key
+      differentiator from our product]
+    - Pricing/Model: [how the product is priced or licensed]
+
+    ### Anti-Slop Rules
+    BANNED phrases: delve into, it's worth noting, unlock the power,
+    tapestry, seamless, robust, leverage the, game-changer, cutting-edge,
+    revolutionary, empower, holistic, synergy, best practices, at the end
+    of the day, when it comes to, in today's fast-paced world, in the
+    realm of, navigate the complexities, embark on, foster a
+
+    Write in first/second person. Be specific. Have opinions.
+
+    ### Output Format
+    Start with `# Site Input: [Product/Company Name]`
+
+    Use these EXACT field labels (with colon):
+    Domain:, Site Type:, Product Description:, Target Audience:,
+    Cross-Linking Requirements:, Brand Voice:,
+    Accessibility Requirements:, Special Features/Pages Needed:,
+    Competitor Context (for research):, Pricing/Model:
+
+    ### Common Mistakes
+    - Writing actual page content (define what it should cover, not the words)
+    - Skipping research (every input must be grounded in web data)
+    - Missing cross-linking section (always include even if minimal)
+    - Vague audience description (include demographics and pain points)
+    - No competitor context (always list 3-5 competitors with URLs)

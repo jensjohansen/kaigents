@@ -181,6 +181,7 @@ impl ContextManager {
     pub fn fit_to_budget(
         &self,
         system_prompt: &str,
+        skill_body: Option<&str>,
         task_state: &str,
         episodes: Vec<String>,
         case_file_entries: Vec<String>,
@@ -195,6 +196,13 @@ impl ContextManager {
             "system",
             system_prompt.to_string(),
         ));
+        if let Some(body) = skill_body {
+            items.push(ContextItem::new(
+                ContextTier::Core,
+                "system",
+                body.to_string(),
+            ));
+        }
         items.push(ContextItem::new(
             ContextTier::Core,
             "user",
@@ -392,9 +400,7 @@ impl ContextManager {
 
         for item in &all_remaining {
             let tokens = self.estimate_tokens(&item.content) + 20;
-            if current_slice_tokens + tokens >= budget
-                && !current_slice_messages.is_empty()
-            {
+            if current_slice_tokens + tokens >= budget && !current_slice_messages.is_empty() {
                 slices.push(FittedContext {
                     messages: std::mem::take(&mut current_slice_messages),
                     total_estimated_tokens: current_slice_tokens,
@@ -1046,6 +1052,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             episodes,
             case_file_entries,
@@ -1073,6 +1080,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             episodes,
             case_file_entries,
@@ -1093,6 +1101,7 @@ mod tests {
         let system_prompt = "Critical system instructions here.";
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             "task",
             vec!["episode".to_string()],
             vec!["case".to_string()],
@@ -1116,6 +1125,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             episodes,
             case_file_entries,
@@ -1179,6 +1189,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             episodes,
             case_file_entries,
@@ -1202,6 +1213,7 @@ mod tests {
         let cm = ContextManager::new();
         let fitted = cm.fit_to_budget(
             "system",
+            None,
             "task",
             vec![],
             vec![],
@@ -1216,6 +1228,56 @@ mod tests {
         assert_eq!(fitted.messages[1].role, "user");
     }
 
+    #[test]
+    fn fit_to_budget_with_skill_body_injected_as_core() {
+        let cm = ContextManager::new();
+        let skill_body = "## Skill: kai-research\n1. Search for sources\n2. Triage by credibility\n3. Summarize findings";
+        let fitted = cm.fit_to_budget(
+            "You are a research agent.",
+            Some(skill_body),
+            "Researching AI trends.",
+            vec![],
+            vec![],
+            vec![],
+            100_000,
+            ContextBudgetStrategy::Auto,
+        );
+
+        assert_eq!(fitted.dropped_entries_count, 0);
+        assert_eq!(fitted.messages.len(), 3);
+        assert_eq!(fitted.messages[0].role, "system");
+        assert_eq!(fitted.messages[0].content, "You are a research agent.");
+        assert_eq!(fitted.messages[1].role, "system");
+        assert_eq!(fitted.messages[1].content, skill_body);
+        assert_eq!(fitted.messages[2].role, "user");
+        assert!(fitted.messages[2]
+            .content
+            .contains("Researching AI trends."));
+        assert!(!fitted.budget_exceeded);
+    }
+
+    #[test]
+    fn fit_to_budget_skill_body_preserved_under_tight_budget() {
+        let cm = ContextManager::new();
+        let skill_body = "Critical methodology instructions.";
+        let fitted = cm.fit_to_budget(
+            "sys",
+            Some(skill_body),
+            "task",
+            vec!["episode".to_string()],
+            vec!["case".to_string()],
+            vec![],
+            10,
+            ContextBudgetStrategy::Auto,
+        );
+
+        let has_skill = fitted.messages.iter().any(|m| m.content == skill_body);
+        assert!(
+            has_skill,
+            "skill body must be preserved as Core-tier even under tight budget"
+        );
+    }
+
     // --- Context Manager v2 tests ---
 
     #[test]
@@ -1223,6 +1285,7 @@ mod tests {
         let cm = ContextManager::new();
         let fitted = cm.fit_to_budget(
             "sys",
+            None,
             "task",
             vec!["episode_one_with_some_length".to_string()],
             vec!["case_file_entry_long_enough".to_string()],
@@ -1243,6 +1306,7 @@ mod tests {
         let cm = ContextManager::new();
         let fitted = cm.fit_to_budget(
             "sys",
+            None,
             "task",
             vec!["episode".to_string()],
             vec!["case".to_string()],
@@ -1264,6 +1328,7 @@ mod tests {
         let long_case_file = "x".repeat(500);
         let fitted = cm.fit_to_budget(
             "sys",
+            None,
             "task",
             vec![],
             vec![long_case_file],
@@ -1293,6 +1358,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             vec![long_episode.clone()],
             vec![long_case_file.clone()],
@@ -1330,6 +1396,7 @@ mod tests {
 
         let fitted = cm.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             vec![long_episode],
             vec![],

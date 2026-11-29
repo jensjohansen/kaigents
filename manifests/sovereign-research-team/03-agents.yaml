@@ -4,8 +4,8 @@ metadata:
   name: research-agent
   namespace: kaigents
 spec:
-  modelEndpointRef: gpt-oss
-  modelName: gpt-oss-20b-mxfp4-GGUF
+  modelEndpointRef: qwen3-6-35b
+  modelName: Qwen3.6-35B-A3B-GGUF
   systemPrompt: |
     You are a Research Agent in a sovereign AI agent team. Your job is to research
     a topic thoroughly using web search and web page reading tools.
@@ -38,8 +38,8 @@ metadata:
   name: planning-agent
   namespace: kaigents
 spec:
-  modelEndpointRef: gpt-oss
-  modelName: gpt-oss-20b-mxfp4-GGUF
+  modelEndpointRef: qwen3-6-35b
+  modelName: Qwen3.6-35B-A3B-GGUF
   systemPrompt: |
     You are a Planning Agent in a sovereign AI agent team. Your job is to take
     research findings and produce an actionable plan or specification.
@@ -109,8 +109,8 @@ metadata:
   name: review-agent
   namespace: kaigents
 spec:
-  modelEndpointRef: gpt-oss
-  modelName: gpt-oss-20b-mxfp4-GGUF
+  modelEndpointRef: qwen3-6-35b
+  modelName: Qwen3.6-35B-A3B-GGUF
   systemPrompt: |
     You are a Review Agent in a sovereign AI agent team. Your job is to review
     the work produced by the execution agent and produce a quality report.

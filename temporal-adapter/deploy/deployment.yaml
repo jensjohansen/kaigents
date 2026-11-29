@@ -30,7 +30,7 @@ spec:
         - name: harbor-registry-secret
       containers:
         - name: adapter
-          image: harbor.ai-agents.private/kaigents/kaigents-temporal-adapter:v1.0.7-nothink-tokens
+          image: harbor.ai-agents.private/kaigents/kaigents-temporal-adapter@sha256:40389a6106c73a6b00e6c53a2430a0aca1896e8f28364a9ecac65440fbfca88f
           ports:
             - name: http
               containerPort: 8080

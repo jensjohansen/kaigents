@@ -22,6 +22,7 @@ pub mod s3_store;
 pub mod temporal_adapter;
 pub mod timeline;
 pub mod tool_plane;
+pub mod runner_health;
 
 // Re-export key public types for convenience
 pub use artifacts::{
@@ -58,6 +59,9 @@ pub use timeline::{EventId, EventType, TimelineEvent, TimelineStore};
 pub use tool_plane::{
     HttpMcpClient, InMemoryMCPClient, InMemoryToolContractSink, MCPClient, TimelineSink,
     ToolContract, ToolContractSink, ToolPlane,
+};
+pub use runner_health::{
+    HealthResponse, ModelMetrics, ModelStatus, RunnerStateManager, model_metrics_to_prometheus,
 };
 
 #[cfg(feature = "rethinkdb")]

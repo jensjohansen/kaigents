@@ -28,6 +28,8 @@ pub struct AgentSpec {
     pub model_name: Option<String>,
     #[serde(rename = "allowedTools")]
     pub allowed_tools: Option<Vec<String>>,
+    #[serde(rename = "defaultSkillRef")]
+    pub default_skill_ref: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
@@ -54,6 +56,8 @@ pub struct TaskSpec {
     pub prompt: Option<String>,
     #[serde(rename = "requiresGate")]
     pub requires_gate: Option<bool>,
+    #[serde(rename = "skillRef")]
+    pub skill_ref: Option<String>,
     pub metadata: Option<std::collections::HashMap<String, String>>,
 }
 
@@ -106,6 +110,14 @@ pub struct ExecutionContract {
     pub search_tool_name: Option<String>,
     pub read_tool_name: Option<String>,
     pub context_window_size: Option<u32>,
+    #[serde(rename = "skillName")]
+    pub skill_name: Option<String>,
+    #[serde(rename = "skillBody")]
+    pub skill_body: Option<String>,
+    #[serde(rename = "skillModelClass")]
+    pub skill_model_class: Option<String>,
+    #[serde(rename = "skillQualityGates")]
+    pub skill_quality_gates: Option<Vec<SkillQualityGate>>,
 }
 
 #[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
@@ -152,4 +164,39 @@ pub struct MCPServerSpec {
     #[serde(rename = "kmcpName")]
     pub kmcp_name: Option<String>,
     pub transport: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct SkillQualityGate {
+    pub name: String,
+    pub check: String,
+}
+
+#[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
+#[kube(
+    group = "core.kaigents.io",
+    version = "v1alpha1",
+    kind = "Skill",
+    namespaced
+)]
+#[kube(status = "SkillStatus")]
+pub struct SkillSpec {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub body: Option<String>,
+    pub triggers: Option<Vec<String>>,
+    #[serde(rename = "modelClass")]
+    pub model_class: Option<String>,
+    #[serde(rename = "requiredTools")]
+    pub required_tools: Option<Vec<String>>,
+    #[serde(rename = "contextBudget")]
+    pub context_budget: Option<i32>,
+    #[serde(rename = "qualityGates")]
+    pub quality_gates: Option<Vec<SkillQualityGate>>,
+    pub references: Option<std::collections::HashMap<String, String>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct SkillStatus {
+    pub phase: Option<String>,
 }

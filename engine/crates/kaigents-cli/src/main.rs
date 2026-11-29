@@ -8,13 +8,16 @@
 use clap::{Parser, Subcommand};
 use kaigents_core::{
     artifacts_root_dir, default_state_dir, gather_metrics, init_logging, init_metrics, parse_uuid,
-    resources::ExecutionContract, timeline_events_path, ArtifactId, ArtifactKind,
-    ChatCompletionRequest, ChatMessage, ConsolidationRequest, ContextBudgetStrategy,
-    ContextManager, EventType, FileArtifactStore, FileTimelineStore, FileToolContractStore,
-    HttpMcpClient, HttpOpenAIModelClient, RunId, StartWorkRequestRequest, TemporalAdapterClient,
-    TemporalWorkItemDef, TimelineEvent, ToolPlane, MODEL_TOKENS_TOTAL, RUNS_TOTAL,
-    RUN_DURATION_SECONDS, TOOL_INVOCATIONS_TOTAL,
+    resources::{ExecutionContract, SkillQualityGate},
+    timeline_events_path, ArtifactId, ArtifactKind, ChatCompletionRequest, ChatMessage,
+    ConsolidationRequest, ContextBudgetStrategy, ContextManager, EventType, FileArtifactStore,
+    FileTimelineStore, FileToolContractStore, HttpMcpClient, HttpOpenAIModelClient, RunId,
+    StartWorkRequestRequest, TemporalAdapterClient, TemporalWorkItemDef, TimelineEvent, ToolPlane,
+    MODEL_TOKENS_TOTAL, RUNS_TOTAL, RUN_DURATION_SECONDS, TOOL_INVOCATIONS_TOTAL,
+    HealthResponse, RunnerStateManager, model_metrics_to_prometheus,
 };
+#[cfg(feature = "s3")]
+use kaigents_core::{S3ArtifactStore, S3Config};
 use kaigents_memory::MemoryManager;
 use std::collections::HashMap;
 use std::io;
@@ -40,6 +43,56 @@ fn topic_from_run_input(input: &str) -> String {
     }
 
     trimmed.to_string()
+}
+
+fn check_quality_gate(gate: &SkillQualityGate, output: &str) -> (bool, String) {
+    let check = gate.check.trim();
+    if check == "output_not_empty" {
+        let passed = !output.trim().is_empty();
+        let detail = if passed {
+            "output is non-empty"
+        } else {
+            "output is empty"
+        };
+        return (passed, detail.to_string());
+    }
+    if let Some(n_str) = check.strip_prefix("min_length:") {
+        if let Ok(n) = n_str.parse::<usize>() {
+            let passed = output.len() >= n;
+            let detail = format!("output length {} >= {}", output.len(), n);
+            return (passed, detail);
+        }
+    }
+    if let Some(keyword) = check.strip_prefix("contains:") {
+        let passed = output.contains(keyword);
+        let detail = if passed {
+            format!("output contains {:?}", keyword)
+        } else {
+            format!("output does not contain {:?}", keyword)
+        };
+        return (passed, detail);
+    }
+    if let Some(prefix) = check.strip_prefix("starts_with:") {
+        let passed = output.trim_start().starts_with(prefix);
+        let detail = if passed {
+            format!("output starts with {:?}", prefix)
+        } else {
+            format!("output does not start with {:?}", prefix)
+        };
+        return (passed, detail);
+    }
+    (true, format!("unrecognized check {:?}; auto-passed", check))
+}
+
+fn is_kebab_case(s: &str) -> bool {
+    if s.is_empty() {
+        return false;
+    }
+    s.chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+        && !s.contains("--")
 }
 
 #[cfg(feature = "rethinkdb")]
@@ -104,6 +157,11 @@ enum Commands {
         #[command(subcommand)]
         command: MemoryCommands,
     },
+    /// Manage skills
+    Skill {
+        #[command(subcommand)]
+        command: SkillCommands,
+    },
     /// Bootstrap/install (placeholder)
     Bootstrap,
 
@@ -154,6 +212,33 @@ enum MemoryCommands {
         workspace: String,
         /// Package file (.kgpkg)
         file: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum SkillCommands {
+    /// List deployed skills
+    List,
+    /// Apply a skill manifest
+    Apply {
+        /// Skill manifest file (YAML)
+        file: String,
+        /// Namespace
+        #[arg(short, long)]
+        namespace: Option<String>,
+    },
+    /// Validate a skill manifest (Rust-native, no cluster needed)
+    Validate {
+        /// Skill manifest file (YAML)
+        file: String,
+    },
+    /// Inspect a deployed skill
+    Inspect {
+        /// Skill name
+        name: String,
+        /// Namespace
+        #[arg(short, long)]
+        namespace: Option<String>,
     },
 }
 
@@ -495,21 +580,314 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        Commands::Skill { command } => match command {
+            SkillCommands::List => {
+                let client = kube::Client::try_default().await?;
+                let ns = client.default_namespace().to_string();
+                let gvk = kube::api::GroupVersionKind::gvk("core.kaigents.io", "v1alpha1", "Skill");
+                let ar = kube::discovery::ApiResource::from_gvk(&gvk);
+                let api: kube::Api<kube::api::DynamicObject> =
+                    kube::Api::namespaced_with(client, &ns, &ar);
+                let list = api.list(&Default::default()).await?;
+                println!(
+                    "{:<25} {:<50} {:<12} {:<10}",
+                    "NAME", "DESCRIPTION", "MODEL_CLASS", "PHASE"
+                );
+                for item in list.items {
+                    let name = item.metadata.name.as_deref().unwrap_or("");
+                    let spec = &item.data.get("spec");
+                    let desc = spec
+                        .and_then(|s| s.get("description"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let mc = spec
+                        .and_then(|s| s.get("modelClass"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let phase = item
+                        .data
+                        .get("status")
+                        .and_then(|s| s.get("phase"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    println!(
+                        "{:<25} {:<50} {:<12} {:<10}",
+                        name,
+                        &desc[..desc.len().min(50)],
+                        mc,
+                        phase
+                    );
+                }
+            }
+            SkillCommands::Apply { file, namespace } => {
+                info!("Applying skill from: {}", file);
+                let content = std::fs::read_to_string(&file)?;
+                let yaml: serde_json::Value = serde_yaml::from_str(&content)?;
+
+                let client = kube::Client::try_default().await?;
+                let ns = namespace.unwrap_or_else(|| client.default_namespace().to_string());
+                let name = yaml
+                    .get("metadata")
+                    .and_then(|v| v.get("name"))
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing metadata.name")?;
+
+                let gvk = kube::api::GroupVersionKind::gvk("core.kaigents.io", "v1alpha1", "Skill");
+                let ar = kube::discovery::ApiResource::from_gvk(&gvk);
+                let api: kube::Api<kube::api::DynamicObject> =
+                    kube::Api::namespaced_with(client, &ns, &ar);
+                let patch = kube::api::Patch::Apply(&yaml);
+                let params = kube::api::PatchParams::apply("kaigents-cli").force();
+                api.patch(name, &params, &patch).await?;
+                info!("Skill {} applied in namespace {}", name, ns);
+            }
+            SkillCommands::Validate { file } => {
+                let content = std::fs::read_to_string(&file)?;
+                let yaml: serde_json::Value = serde_yaml::from_str(&content)?;
+                let spec = yaml.get("spec").ok_or("missing spec")?;
+                let skill_name = spec.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let description = spec
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let body = spec.get("body").and_then(|v| v.as_str()).unwrap_or("");
+                let model_class = spec
+                    .get("modelClass")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+
+                let mut errors: Vec<String> = Vec::new();
+
+                if skill_name.is_empty() {
+                    errors.push("spec.name is required".to_string());
+                } else if !is_kebab_case(skill_name) {
+                    errors.push(format!("spec.name {:?} must be kebab-case", skill_name));
+                }
+                if description.len() > 250 {
+                    errors.push(format!(
+                        "spec.description exceeds 250 chars (got {})",
+                        description.len()
+                    ));
+                }
+                if body.len() > 8000 {
+                    errors.push(format!("spec.body exceeds 8000 bytes (got {})", body.len()));
+                }
+                let line_count = body.matches('\n').count() + 1;
+                if line_count > 200 {
+                    errors.push(format!("spec.body exceeds 200 lines (got {})", line_count));
+                }
+                if !model_class.is_empty()
+                    && !["reasoning", "coding", "general"].contains(&model_class)
+                {
+                    errors.push(format!(
+                            "spec.modelClass {:?} is not recognized (valid: reasoning, coding, general)",
+                            model_class
+                        ));
+                }
+                if let Some(gates) = spec.get("qualityGates").and_then(|v| v.as_array()) {
+                    for (i, gate) in gates.iter().enumerate() {
+                        let gate_name = gate.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        let gate_check = gate.get("check").and_then(|v| v.as_str()).unwrap_or("");
+                        if gate_name.is_empty() {
+                            errors.push(format!("qualityGates[{}].name is required", i));
+                        }
+                        if gate_check.is_empty() {
+                            errors.push(format!("qualityGates[{}].check is required", i));
+                        }
+                    }
+                }
+
+                if errors.is_empty() {
+                    println!("Skill {:?} is valid.", skill_name);
+                } else {
+                    for e in &errors {
+                        error!("{}", e);
+                    }
+                    return Err(format!("Validation failed: {} error(s)", errors.len()).into());
+                }
+            }
+            SkillCommands::Inspect { name, namespace } => {
+                let client = kube::Client::try_default().await?;
+                let ns = namespace.unwrap_or_else(|| client.default_namespace().to_string());
+                let gvk = kube::api::GroupVersionKind::gvk("core.kaigents.io", "v1alpha1", "Skill");
+                let ar = kube::discovery::ApiResource::from_gvk(&gvk);
+                let api: kube::Api<kube::api::DynamicObject> =
+                    kube::Api::namespaced_with(client, &ns, &ar);
+                let skill = api.get(&name).await?;
+                let spec = &skill.data.get("spec").ok_or("missing spec")?;
+                println!("Name:          {}", name);
+                println!(
+                    "Description:   {}",
+                    spec.get("description")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                );
+                println!(
+                    "Model class:   {}",
+                    spec.get("modelClass")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                );
+                println!(
+                    "Context budget: {}",
+                    spec.get("contextBudget")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0)
+                );
+                println!();
+                println!("Body:");
+                println!("---");
+                println!(
+                    "{}",
+                    spec.get("body").and_then(|v| v.as_str()).unwrap_or("")
+                );
+                println!("---");
+                if let Some(triggers) = spec.get("triggers").and_then(|v| v.as_array()) {
+                    println!("\nTriggers:");
+                    for t in triggers {
+                        if let Some(s) = t.as_str() {
+                            println!("  - {}", s);
+                        }
+                    }
+                }
+                if let Some(tools) = spec.get("requiredTools").and_then(|v| v.as_array()) {
+                    println!("\nRequired tools:");
+                    for t in tools {
+                        if let Some(s) = t.as_str() {
+                            println!("  - {}", s);
+                        }
+                    }
+                }
+                if let Some(gates) = spec.get("qualityGates").and_then(|v| v.as_array()) {
+                    println!("\nQuality gates:");
+                    for g in gates {
+                        let gn = g.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        let gc = g.get("check").and_then(|v| v.as_str()).unwrap_or("");
+                        println!("  - {}: {}", gn, gc);
+                    }
+                }
+                let phase = skill
+                    .data
+                    .get("status")
+                    .and_then(|s| s.get("phase"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                println!("\nPhase: {}", phase);
+            }
+        },
         Commands::Bootstrap => {
             println!("Bootstrap/Install: placeholder");
             // Placeholder: install CRDs, set up namespace, etc.
         }
 
         Commands::Runner => {
+            #[cfg(feature = "s3")]
+            {
+                let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+            }
+
+            // Initialize Runner state manager for model tracking and health checks
+            let mut state_manager = RunnerStateManager::new();
+
+            // Start model config watcher for hot swap (PL-3)
+            let config_path = std::env::var("KAIGENTS_MODEL_CONFIG_PATH").ok();
+            if let Some(ref path) = config_path {
+                state_manager.config_file = Some(std::path::PathBuf::from(path));
+                info!("Hot model swap enabled — watching config at: {}", path);
+            }
+
+            let state_manager = Arc::new(state_manager);
+            if config_path.is_some() {
+                state_manager.start_config_watcher();
+            }
+
             let metrics_port =
                 std::env::var("KAIGENTS_METRICS_PORT").unwrap_or_else(|_| "9090".to_string());
+            let health_port =
+                std::env::var("KAIGENTS_HEALTH_PORT").unwrap_or_else(|_| "10090".to_string());
             let server = tiny_http::Server::http(format!("0.0.0.0:{}", metrics_port)).unwrap();
+            let health_server = tiny_http::Server::http(format!("0.0.0.0:{}", health_port)).unwrap();
+
+            let sm_for_metrics = state_manager.clone();
+            let sm_for_health = state_manager.clone();
+
             std::thread::spawn(move || {
                 for request in server.incoming_requests() {
-                    let response = tiny_http::Response::from_string(gather_metrics());
+                    let path = request.url().to_string();
+                    let response = if path == "/metrics" {
+                        let model_metrics = model_metrics_to_prometheus(&sm_for_metrics);
+                        let base_metrics = gather_metrics();
+                        let combined = format!("{}\n{}", base_metrics, model_metrics);
+                        tiny_http::Response::from_string(combined)
+                    } else {
+                        tiny_http::Response::from_string(gather_metrics())
+                    };
                     let _ = request.respond(response);
                 }
             });
+
+            std::thread::spawn(move || {
+                for request in health_server.incoming_requests() {
+                    let path = request.url().to_string();
+                    let response = if path == "/health/live" {
+                        let health = HealthResponse::live();
+                        tiny_http::Response::from_string(health.to_json())
+                    } else if path == "/health/ready" {
+                        let health = HealthResponse::ready(&sm_for_health);
+                        if health.status == "ready" {
+                            tiny_http::Response::from_string(health.to_json())
+                        } else {
+                            tiny_http::Response::from_string(health.to_json())
+                                .with_status_code(503)
+                        }
+                    } else if path.starts_with("/health/model/") {
+                        let model_name = path.strip_prefix("/health/model/").unwrap_or("unknown");
+                        let model_metrics = tokio::runtime::Handle::current()
+                            .block_on(async { sm_for_health.get_model(model_name).await });
+                        match model_metrics {
+                            Some(m) => {
+                                let json = serde_json::json!({
+                                    "model": m.model_name,
+                                    "status": match m.status {
+                                        kaigents_core::ModelStatus::Ready => "ready".to_string(),
+                                        kaigents_core::ModelStatus::Loading => "loading".to_string(),
+                                        kaigents_core::ModelStatus::Error(e) => format!("error: {}", e),
+                                    },
+                                    "requestsServed": m.requests_served,
+                                    "requestsFailed": m.requests_failed,
+                                    "totalInputTokens": m.total_input_tokens,
+                                    "totalOutputTokens": m.total_output_tokens,
+                                    "queueDepth": m.queue_depth,
+                                    "gpuMemoryBytes": m.gpu_memory_bytes,
+                                });
+                                tiny_http::Response::from_string(json.to_string())
+                            }
+                            None => {
+                                tiny_http::Response::from_string(
+                                    serde_json::json!({"error": "model not found"}).to_string()
+                                ).with_status_code(404)
+                            }
+                        }
+                    } else if path == "/health/models" {
+                        let model_names = tokio::runtime::Handle::current()
+                            .block_on(async { sm_for_health.list_models().await });
+                        let json = serde_json::json!({
+                            "models": model_names,
+                            "isReady": tokio::runtime::Handle::current()
+                                .block_on(async { sm_for_health.is_ready().await }),
+                        });
+                        tiny_http::Response::from_string(json.to_string())
+                    } else {
+                        tiny_http::Response::from_string(
+                            serde_json::json!({"endpoints": ["/health/live", "/health/ready", "/health/models", "/health/model/:name"]}).to_string()
+                        )
+                    };
+                    let _ = request.respond(response);
+                }
+            });
+
+            info!("Runner metrics server started on port {}", metrics_port);
+            info!("Runner health server started on port {}", health_port);
 
             let run_timer = RUN_DURATION_SECONDS.start_timer();
 
@@ -534,8 +912,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let embedding_model = std::env::var("KAIGENTS_EMBEDDING_MODEL")
                 .unwrap_or_else(|_| embedding_endpoint.clone().unwrap_or_default());
             let chat_model = contract.model_name.clone().unwrap_or_else(|| {
-                std::env::var("KAIGENTS_MODEL_NAME").unwrap_or_else(|_| "gpt-oss-20b".to_string())
+                std::env::var("KAIGENTS_MODEL_NAME")
+                    .unwrap_or_else(|_| "Qwen3.6-35B-A3B-GGUF".to_string())
             });
+
+            // Register current model with state manager (PL-3, PL-4, PL-5)
+            let model_name_for_tracking = chat_model.clone();
+            state_manager
+                .register_model(
+                    model_name_for_tracking.clone(),
+                    kaigents_core::ModelMetrics::new(model_name_for_tracking),
+                )
+                .await;
+
             let memory_manager = {
                 #[allow(unused_mut)]
                 let mut mm = MemoryManager::new(
@@ -601,6 +990,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut mcp_server_url = None;
                     let mut search_tool_name = None;
                     let mut read_tool_name = None;
+                    let mut tool_bindings = HashMap::<String, String>::new();
 
                     if let Some(ref agent_name) = task.spec.agent_name {
                         if let Ok(agent) = agents.get(agent_name).await {
@@ -632,13 +1022,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         {
                                             read_tool_name = tool.spec.tool_name.clone();
                                         }
-                                        if mcp_server_url.is_none() {
-                                            if let Some(ref mcp_ref) = tool.spec.mcp_server_ref {
-                                                if let Ok(mcp) = mcp_api.get(mcp_ref).await {
+                                        if let Some(ref mcp_ref) = tool.spec.mcp_server_ref {
+                                            if let Ok(mcp) = mcp_api.get(mcp_ref).await {
+                                                if mcp_server_url.is_none() {
                                                     mcp_server_url = mcp.spec.url.clone();
+                                                }
+                                                if let (Some(name), Some(url), Some(allowed)) = (
+                                                    &tool.spec.tool_name,
+                                                    &mcp.spec.url,
+                                                    &agent.spec.allowed_tools,
+                                                ) {
+                                                    if allowed.contains(name)
+                                                        && name != "searxng_web_search"
+                                                        && name != "web_url_read"
+                                                    {
+                                                        tool_bindings
+                                                            .insert(name.clone(), url.clone());
+                                                    }
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            if let Some(allowed) = &agent.spec.allowed_tools {
+                                for name in allowed {
+                                    if name != "searxng_web_search"
+                                        && name != "web_url_read"
+                                        && !tool_bindings.contains_key(name)
+                                    {
+                                        return Err(format!("Allowed MCP tool {name} has no resolved Tool and MCPServer binding").into());
                                     }
                                 }
                             }
@@ -657,7 +1070,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         mcp_server_url,
                         search_tool_name,
                         read_tool_name,
-                        metadata: None,
+                        metadata: {
+                            let mut metadata = task.spec.metadata.unwrap_or_default();
+                            metadata.remove("mcpToolBindings");
+                            if !tool_bindings.is_empty() {
+                                metadata.insert(
+                                    "mcpToolBindings".into(),
+                                    serde_json::to_string(&tool_bindings)?,
+                                );
+                            }
+                            if metadata.is_empty() {
+                                None
+                            } else {
+                                Some(metadata)
+                            }
+                        },
                     });
                 }
                 steps
@@ -679,8 +1106,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
 
             let timeline_store = FileTimelineStore::new(timeline_events_path(&state_dir))?;
-            // ... existing logic ...
-            let artifact_store = FileArtifactStore::new(artifacts_root_dir(&state_dir))?;
+            let file_artifact_store = FileArtifactStore::new(artifacts_root_dir(&state_dir))?;
+            let s3_enabled = std::env::var("KAIGENTS_S3_ENDPOINT")
+                .map(|v| !v.is_empty())
+                .unwrap_or(false);
+            #[cfg(feature = "s3")]
+            let s3_store = if s3_enabled {
+                let cfg = S3Config::from_env();
+                Some(S3ArtifactStore::new(&cfg).await)
+            } else {
+                None
+            };
+            #[cfg(not(feature = "s3"))]
+            if s3_enabled {
+                warn!("KAIGENTS_S3_ENDPOINT is set but kaigents-cli was not built with --features s3; falling back to file store");
+            }
 
             if store_backend == "rethinkdb" {
                 #[cfg(feature = "rethinkdb")]
@@ -763,7 +1203,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let params =
                                         kube::api::PatchParams::apply("kaigents-cli").force();
                                     if let Err(e) = cm_api.patch(&cm_name, &params, &patch).await {
-                                        warn!("Failed to write outputs ConfigMap {}: {}", cm_name, e);
+                                        warn!(
+                                            "Failed to write outputs ConfigMap {}: {}",
+                                            cm_name, e
+                                        );
                                     }
                                 } else {
                                     warn!("Run succeeded but WorkRequestState.results was empty — no output ConfigMap written");
@@ -844,7 +1287,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let mut source_texts: Vec<String> = Vec::new();
 
-                if mcp_server_url.is_some() {
+                if contract.skill_name.as_deref() == Some("video-pipeline") {
+                    let request: serde_json::Value =
+                        serde_json::from_str(&run_input).map_err(|e| {
+                            other_error(format!("video task input must be JSON: {}", e))
+                        })?;
+                    let gig = request
+                        .get("gig")
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| other_error("video task requires gig".to_string()))?;
+                    let manifest_name = request
+                        .get("manifest_name")
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| {
+                            other_error("video task requires manifest_name".to_string())
+                        })?;
+                    let rendered = tool_plane
+                        .invoke_tool(
+                            run_id.clone(),
+                            "render_approved_video",
+                            serde_json::json!({"gig": gig, "manifest_name": manifest_name}),
+                            Duration::from_secs(1800),
+                        )
+                        .await
+                        .map_err(other_error)?;
+                    if rendered.get("isError").and_then(|v| v.as_bool()) == Some(true) {
+                        return Err(other_error(format!(
+                            "video tool rejected render: {}",
+                            rendered
+                        )));
+                    }
+                    source_texts.push(format!(
+                        "Rendered gig video for manual review: {}",
+                        rendered
+                    ));
+                } else if mcp_server_url.is_some() {
                     let search_results = tool_plane
                         .invoke_tool(
                             run_id.clone(),
@@ -895,7 +1372,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let model_name = contract
                     .model_name
                     .clone()
-                    .unwrap_or_else(|| "gpt-oss-20b".to_string());
+                    .unwrap_or_else(|| "Qwen3.6-35B-A3B-GGUF".to_string());
 
                 let workspace_id = std::env::var("KAIGENTS_WORKSPACE_ID")
                     .unwrap_or_else(|_| "default".to_string());
@@ -936,6 +1413,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or_default();
                 let mut fitted = context_manager.fit_to_budget(
                     &system_prompt,
+                    contract.skill_body.as_deref(),
                     &task_state,
                     episodes,
                     case_file_entries,
@@ -973,6 +1451,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     },
                 ))?;
 
+                if let Some(ref skill_name) = contract.skill_name {
+                    timeline_store.append(TimelineEvent::new(
+                        run_id.clone(),
+                        EventType::SkillResolved {
+                            skill_name: skill_name.clone(),
+                            model_class: contract.skill_model_class.clone().unwrap_or_default(),
+                        },
+                    ))?;
+                }
+
                 let model_timeout_secs: u64 = std::env::var("KAIGENTS_MODEL_TIMEOUT_SECS")
                     .ok()
                     .and_then(|v| v.parse::<u64>().ok())
@@ -1000,7 +1488,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ChatCompletionRequest {
                             model: model_name.clone(),
                             messages: fitted.messages,
-                            max_tokens: Some(1200),
+                            max_tokens: Some(
+                                std::env::var("KAIGENTS_MODEL_MAX_TOKENS")
+                                    .ok()
+                                    .and_then(|v| v.parse::<u32>().ok())
+                                    .unwrap_or(4096),
+                            ),
                             temperature: Some(0.4),
                             stream: true,
                         },
@@ -1038,6 +1531,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|c| c.message.content.clone())
                     .unwrap_or_else(|| "# Essay\n\n(no content)".to_string());
 
+                if let Some(ref gates) = contract.skill_quality_gates {
+                    for gate in gates {
+                        let (passed, detail) = check_quality_gate(gate, &essay);
+                        timeline_store.append(TimelineEvent::new(
+                            run_id.clone(),
+                            EventType::SkillGateChecked {
+                                gate_name: gate.name.clone(),
+                                passed,
+                                detail,
+                            },
+                        ))?;
+                    }
+                }
+
                 // Record the essay to memory
                 let memory_record = kaigents_memory::MemoryRecord {
                     tier: kaigents_memory::MemoryTier::Short,
@@ -1051,14 +1558,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     error!("Failed to record essay to memory: {}", e);
                 }
 
-                let (artifact, record) = artifact_store.store_bytes(
-                    run_id.clone(),
-                    "essay.md".to_string(),
-                    ArtifactKind::Output,
-                    "text/markdown".to_string(),
-                    essay.into_bytes(),
-                    HashMap::new(),
-                )?;
+                let (artifact, record) = {
+                    #[cfg(feature = "s3")]
+                    {
+                        if let Some(ref s3) = s3_store {
+                            s3.store_bytes(
+                                run_id.clone(),
+                                "essay.md".to_string(),
+                                ArtifactKind::Output,
+                                "text/markdown".to_string(),
+                                essay.into_bytes(),
+                                HashMap::new(),
+                            )
+                            .await?
+                        } else {
+                            file_artifact_store.store_bytes(
+                                run_id.clone(),
+                                "essay.md".to_string(),
+                                ArtifactKind::Output,
+                                "text/markdown".to_string(),
+                                essay.into_bytes(),
+                                HashMap::new(),
+                            )?
+                        }
+                    }
+                    #[cfg(not(feature = "s3"))]
+                    {
+                        file_artifact_store.store_bytes(
+                            run_id.clone(),
+                            "essay.md".to_string(),
+                            ArtifactKind::Output,
+                            "text/markdown".to_string(),
+                            essay.into_bytes(),
+                            HashMap::new(),
+                        )?
+                    }
+                };
 
                 let produced = TimelineEvent::new(
                     run_id.clone(),
@@ -1333,4 +1868,96 @@ fn serve_memory_api(mm: Arc<MemoryManager>, port: u16) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kaigents_core::resources::SkillQualityGate;
+
+    #[test]
+    fn quality_gate_output_not_empty_pass() {
+        let gate = SkillQualityGate {
+            name: "non-empty".to_string(),
+            check: "output_not_empty".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, "Some content");
+        assert!(passed);
+    }
+
+    #[test]
+    fn quality_gate_output_not_empty_fail() {
+        let gate = SkillQualityGate {
+            name: "non-empty".to_string(),
+            check: "output_not_empty".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, "   ");
+        assert!(!passed);
+    }
+
+    #[test]
+    fn quality_gate_min_length() {
+        let gate = SkillQualityGate {
+            name: "min-len".to_string(),
+            check: "min_length:100".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, &"x".repeat(100));
+        assert!(passed);
+        let (passed, _) = check_quality_gate(&gate, &"x".repeat(99));
+        assert!(!passed);
+    }
+
+    #[test]
+    fn quality_gate_contains() {
+        let gate = SkillQualityGate {
+            name: "has-keyword".to_string(),
+            check: "contains:## Summary".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, "Some text\n## Summary\nMore text");
+        assert!(passed);
+        let (passed, _) = check_quality_gate(&gate, "No summary here");
+        assert!(!passed);
+    }
+
+    #[test]
+    fn quality_gate_starts_with() {
+        let gate = SkillQualityGate {
+            name: "md-format".to_string(),
+            check: "starts_with:#".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, "# Heading\nContent");
+        assert!(passed);
+        let (passed, _) = check_quality_gate(&gate, "Plain text");
+        assert!(!passed);
+    }
+
+    #[test]
+    fn quality_gate_unrecognized_auto_passes() {
+        let gate = SkillQualityGate {
+            name: "custom".to_string(),
+            check: "some_custom_check".to_string(),
+        };
+        let (passed, _) = check_quality_gate(&gate, "anything");
+        assert!(passed);
+    }
+
+    #[test]
+    fn kebab_case_valid() {
+        assert!(is_kebab_case("kai-research"));
+        assert!(is_kebab_case("kai-plan"));
+        assert!(is_kebab_case("kai-review"));
+        assert!(is_kebab_case("skill1"));
+        assert!(is_kebab_case("my-skill-2"));
+    }
+
+    #[test]
+    fn kebab_case_invalid() {
+        assert!(!is_kebab_case(""));
+        assert!(!is_kebab_case("Kai-Research"));
+        assert!(!is_kebab_case("kai_research"));
+        assert!(!is_kebab_case("-kai"));
+        assert!(!is_kebab_case("kai-"));
+        assert!(!is_kebab_case("kai--research"));
+        assert!(!is_kebab_case("kai.research"));
+    }
 }

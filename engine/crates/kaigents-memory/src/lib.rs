@@ -805,12 +805,8 @@ impl MemoryManager {
                             .as_ref()
                             .and_then(|v| v.get_vector())
                             .map(|vec| match vec {
-                                qdrant_client::qdrant::vector_output::Vector::Dense(d) => {
-                                    d.data
-                                }
-                                qdrant_client::qdrant::vector_output::Vector::Sparse(s) => {
-                                    s.values
-                                }
+                                qdrant_client::qdrant::vector_output::Vector::Dense(d) => d.data,
+                                qdrant_client::qdrant::vector_output::Vector::Sparse(s) => s.values,
                                 qdrant_client::qdrant::vector_output::Vector::MultiDense(m) => {
                                     m.vectors.into_iter().flat_map(|d| d.data).collect()
                                 }
@@ -1563,6 +1559,7 @@ impl MemoryManager {
         // 5. Fit to budget
         Ok(self.context_manager.fit_to_budget(
             system_prompt,
+            None,
             task_state,
             episodes,
             short_term,

@@ -23,12 +23,13 @@ The memory subsystem (Milestones 9-12) is **built and stabilized**. All 4 stabil
 
 ## Current State
 
-**Kaigents v1.0.0 — General Availability** is complete and committed to GitHub.
+**Kaigents v1.0.0 — General Availability** is complete and committed to GitHub. We are now in **Phase 0** — building a Sovereign Research Agent Team on top of Kaigents + local models. See the "Phase 0" section under "First Task in New Chat" below for the full current state, what was completed, and what's next.
 
 - Remote: `https://github.com/jensjohansen/kaigents`
 - All implementation milestones (0 – 7) are checked off in `docs/implementation/kaigents-implementation-tracker.md`.
 - License: MIT (core). Future managed-services layer will use a commercial license on Gitea at `gitea.ai-agents.private`.
 - Platform: on-prem Kubernetes cluster `kubernetes-admin@kubernetes` (10.7.0.41:6443). Testing context is `ai-agents-k8s-cluster`. Do **not** use Link Labs cloud clusters.
+- **Phase 0 plan**: `WEEK_PLAN.md` in the workspace root — read this for the full task list, infrastructure issues, and spec gaps.
 
 ### What was delivered (Milestones 0–12)
 
@@ -189,7 +190,8 @@ The proving ground for all three memory phases. To be built in a **separate sess
 - **Open-source only** code goes to GitHub (`jensjohansen/kaigents`). Any future managed-service / commercial layer goes to `gitea.ai-agents.private`.
 - **Do not commit** managed-service or proprietary content to the GitHub remote.
 - **kubeconfig** context: always use `kubernetes-admin@kubernetes` (10.7.0.41:6443) for testing. Never use Link Labs cloud clusters.
-- **Cert rotation**: `cluster-ca-issuer` and related certs rotate every 90 days. An automated trust-store update process is in place; the OIDC CA cert in use was verified working via `https://harbor.ai-agents.private`.
+- **Cert rotation**: `cluster-ca-issuer` and related certs rotate every 90 days. An automated trust-store update process is in place (`/home/johnk/scripts/sync-cluster-ca.sh`); the OIDC CA cert in use was verified working via `https://harbor.ai-agents.private`.
+- **Ingress unreachable? Check node labels FIRST**: If Harbor/Gitea/Keycloak ingresses (10.7.0.122) become unreachable from JC01 with "No route to host", check if nodes have the `node.kubernetes.io/exclude-from-external-load-balancers` label BEFORE investigating MetalLB ARP, cert rotation, or networking. This label gets re-added by an automated process and has caused this issue 7+ times. Fix: `kubectl label node mts0{1,2,3} node.kubernetes.io/exclude-from-external-load-balancers-`. MetalLB L2 announcements resume immediately.
 - Kaigents **will not be used at Link Labs** (to preserve clean IP separation from employer).
 - **No Python in core** (ITD-12). Python is an optional runtime/plugin lane only — relevant because Letta/Mem0 (Apache-2.0) are candidate integrate-only components for the episodic-memory tier.
 
@@ -197,11 +199,12 @@ The proving ground for all three memory phases. To be built in a **separate sess
 
 ## Pending / Known Gaps
 
+- **Phase 0 gaps**: See "Known spec gaps" under the "Phase 0" section below for GAP-1 through GAP-6 (S3 artifacts, RethinkDB timeline, Project CRD, embedding placeholder, keyword scoring, deployment). These are verified by code audit, not claims.
 - **Memory integration tests**: 3 integration tests written and passing (M9-M12 full flow, retraction cascade, package-scoped retraction). Run against live Qdrant, RethinkDB, Lemonade on the ai-agents cluster.
-- ~~**Context Manager v2** (summarization/compression, hierarchical demotion): not implemented. Only `Truncate` strategy exists.~~ **Implemented (R9)**: Summarize/Error strategies, hierarchical demotion (Core/Recall/Archival), RoutingPolicy with context-budget-aware model selection.
-- **NebulaGraph temporal layer** (ITD-18): stub. RethinkDB fallback works but no graph reasoning, bi-temporal queries, or edge invalidation.
+- ~~**Context Manager v2**~~: **Fixed (Aug 4 2026)**. Removed `Truncate` strategy, implemented four spec-defined strategies (Selection, Summarize, HierarchicalDemotion, WorkDecomposition) plus `Auto` default. All 25 tests pass. See A0c-CM2 in `WEEK_PLAN.md`.
+- **NebulaGraph temporal layer** (ITD-18): implemented (R15). RethinkDB fallback also works.
 - **Temporal consolidation workflow**: deleted (was dead code per proposal §13.4). Consolidation is in-process.
-- **Code Expert Agent PoC**: integration test written (`integration_code_expert_agent_poc`). Demonstrates belief-based quality improvement across assignments — falsification, retraction cascade, quality gate, context assembly with warnings, re-verification, and confirmed approach. Requires live infrastructure to run.
+- **Code Expert Agent PoC**: integration test written (`integration_code_expert_agent_poc`). Requires live infrastructure to run.
 - **M12 known limitations**: Episode/belief dedup uses exact text match (not semantic); `policy.yaml` and `distilled-lessons.md` not included in `.kgpkg` package. Neither blocks acceptance criteria.
 - `README.md` Getting Started section currently says "under development." Deprioritized behind memory work.
 - GitHub discoverability: adding GitHub topics would improve search visibility — noted but not yet done.
@@ -241,16 +244,66 @@ The proving ground for all three memory phases. To be built in a **separate sess
 
 Start the new chat with:
 
-> "Read `start_here.md` first. The memory subsystem (Milestones 9-12) is built, stabilized, and all 41 unit tests pass. All 4 stabilization bugs are fixed, all 3 M12 features (embedding model lock, package-scoped retraction cascades, cross-workspace deduplication) are implemented. The next job is to add integration tests against real Qdrant and RethinkDB, deploy the memory manifests to the cluster, and verify all M9-M12 acceptance criteria against live infrastructure. See the implementation plan's Recovery Plan section (R0-R4) for the full verification history."
+> "Read `start_here.md` first, then read `WEEK_PLAN.md` for the current phase plan. We are in Phase 0 — building a Sovereign Research Agent Team on Kaigents + local models to escape cloud AI billing whiplash. All Phase 0c code changes are complete, committed, and pushed to GitHub. The smoke test succeeded — the full pipeline works end-to-end (operator → runner → Temporal adapter → SearXNG web search → GPT-OSS model → 6,891 chars of structured research output). An empty output bug was found and fixed (callModel() wasn't parsing reasoning_content from GPT-OSS). We are now temporarily shifting focus to model research — evaluating newer self-hosted open-source models via Lemonade Server (AMD) for better research quality, since GPT-OSS has knowledge cutoff issues. Kaigents testing (Process test, A0e-3 research project) will resume after model selection. Do not simplify or defer any spec requirements — if the plan contradicts the PRD or tech design, the plan is wrong."
 
-The new chat should:
-1. Read this file (especially the "Memory subsystem status" section).
-2. Read `docs/architecture/agent-memory-proposal.md` (including Section 13 deviations) and `engine/crates/kaigents-memory/src/lib.rs`.
-3. Read the Recovery Plan (R0-R4) in `docs/implementation-plan.md` for the full history of what was fixed and verified.
-4. Add integration tests that exercise record -> consolidate -> recall -> belief -> close_experiment -> export -> import against real Qdrant and RethinkDB.
-5. Deploy `deploy/memory/qdrant.yaml` and `deploy/memory/rethinkdb.yaml` to the cluster.
-6. Run the integration tests against the cluster and verify M9-M12 acceptance criteria.
-7. Do NOT start the Code Expert Agent PoC (Sena) — that is a separate session.
+### Phase 0 — Sovereign Research Agent Team (current work)
+
+**Strategic context**: Cloud AI providers keep cutting credits while raising prices (Zencoder: 190K tokens/day → 80K tokens/month for same fee). We are building a sovereign agent team on local models (Qwen3.6-35B-A3B on JC01, Qwen3-Coder 30B on LLAI03) via Lemonade Server 11.5.1 + Kaigents to do research, planning, and review without cloud dependency.
+
+**Product vision pivot**: "Business in a Box" — franchise of AI-run companies where seniors/students are the Owner-CEO, not the primary labor. AI agents handle sales, marketing, operations, finance, and product development. The senior sets mission/vision, reviews quality and performance. Three core problems to solve:
+1. **CRO** (Conversion Rate Optimization) — sales and marketing, the department where testers have least human capability
+2. **Cold Start** — building trust and influence in a new domain (micro-influencer strategy + community strategy)
+3. **Automated Operations** — the existing Kaigents platform
+
+**What was completed (Aug 4 2026 session)**:
+- **A0c-15**: Temporal adapter enhanced — runner resolves per-step agent config (Task → Agent → ModelEndpoint, Tools, MCPServer, system prompt), adapter uses system prompts, per-step model routing, MCP web search via SearXNG. Go adapter + Rust types + workflow mapping all build clean.
+- **A0c-16**: Operator resolves Process targets — reads first step's Task → Agent for default config; runner resolves each step independently.
+- **A0c-12**: Context window fix — `from_contract()` now uses values from ExecutionContract instead of hardcoded 8192/4096.
+- **INF-4**: Qdrant URL added to operator passthrough env vars.
+- **A0c-CM2**: Context Manager v2 fixed to match spec — removed `Truncate` strategy (violated spec by dropping content), implemented four spec-defined strategies: `Selection`, `Summarize`, `HierarchicalDemotion`, `WorkDecomposition`, plus `Auto` default. Core items always included in first slice. `DecomposedContext` type for multi-slice output. All 25 tests pass. All callers updated.
+- **INF-5/INF-8**: Ingress fixed — root cause was `node.kubernetes.io/exclude-from-external-load-balancers` label on all mts nodes (re-added during unplanned reboots). Removed label. Harbor and Gitea ingresses now reachable. Docker login to Harbor succeeds.
+- **Harbor push**: All three images pushed — `kaigents-operator:v1.0.1-smoke`, `kaigents-runner:v1.0.1-smoke`, `kaigents-temporal-adapter:v1.0.4-smoke`.
+- **RBAC fix**: Operator ClusterRole was missing permissions for `processes`, `tasks`, `memorypolicies`, `configmaps` — all 9 reconcilers were blocked. Patched and restarted.
+- **Smoke test SUCCEEDED**: Full pipeline working end-to-end — operator resolves agent config → creates K8s Job → runner sends WorkItem to Temporal adapter → adapter performs web search via SearXNG MCP → calls GPT-OSS model → returns structured research output (6,891 chars with comparison table, benchmarks, sources). Pipeline completes in ~83 seconds.
+- **Empty output bug found and fixed**: `callModel()` in temporal-adapter only parsed `choices[0].message.content`, ignoring `reasoning_content`. GPT-OSS is a reasoning model that splits output into `content` (final answer) and `reasoning_content` (internal reasoning). When the model thinks it needs to call tools, it puts everything in `reasoning_content` and leaves `content` empty. Fixed by: (1) parsing `reasoning_content` as fallback, (2) overriding system prompt when web search results are present to tell the model not to attempt tool calls.
+- **Committed and pushed**: All Phase 0c changes committed as `2b7d040` on `main`, pushed to `github.com/jensjohansen/kaigents.git`. 22 files, 2062 insertions. `start_here.md` excluded (contains private business strategy). Manifest IPs sanitized to placeholders. All precommit checks pass (cargo clippy, go vet, 71 tests).
+
+**What's next (in order)**:
+1. ~~Push Docker images to Harbor~~ — DONE. All three images pushed and deployed.
+2. ~~Run smoke test~~ — DONE. Smoke test v5 succeeded with 6,891 chars of structured output.
+3. ~~**Model research**~~ — DONE. GPT-OSS 20B replaced with Qwen3.6-35B-A3B-GGUF on JC01 (Aug 4 2026). Running at 20 TPS with excellent results. GPT-OSS had a knowledge cutoff problem (refused to incorporate web search results into factual beliefs). Qwen3.6-35B-A3B (MoE 35B/3B active, 262K context, Apache 2.0) does not have this issue. All proxy, ingress, and Kaigents manifests updated.
+4. **Process test** — run the sovereign-research-process (4 sequential steps: research → planning → execution → review with approval gate) through the Temporal pipeline. Not yet run.
+5. **A0e-3: Run first real research project** — qualify 15 AI-assisted side hustle opportunities (see `docs/strategy/side-hustle-research-project.md`). Compare output quality to Zencoder on the same prompt. Deferred until model research is complete.
+6. **A0e-4/A0e-5: Design and implement Project CRD** — K8s custom resource for multi-stage project lifecycle (define → research → PRD → tech design → plan → build → launch → finalize) with approval gates and pause/resume.
+7. **A0e-6: Quality comparison** — score Sovereign Agent Team vs Zencoder on accuracy, depth, actionability, web search quality, structure, speed, cost.
+
+**Known spec gaps (verified by code audit, not claims)**:
+- **GAP-1**: S3-compatible artifact store — only `FileArtifactStore` exists; spec requires S3-compatible (CEPH) for cluster-wide sharing. Not blocking single-node.
+- **GAP-2**: RethinkDB timeline store — `FileTimelineStore` exists but spec references RethinkDB for production. Not blocking.
+- **GAP-3**: Project CRD not implemented — tracked as A0e-4/A0e-5.
+- **GAP-4**: Embedding model placeholder in `InMemoryModelClient` — only affects testing without real model endpoint.
+- **GAP-5**: Keyword search scoring hardcoded to 0.8 — quality issue, not blocking.
+- **GAP-6**: Deployment partially unblocked — Harbor works, remaining blockers: INF-9 (Temporal port-forward drops), INF-10 (SSH to nodes denied).
+
+**Infrastructure state**:
+- Lemonade Server 11.5.1 on JC01 at `localhost:13305` (HTTP) — Qwen3.6-35B-A3B loaded (replaced GPT-OSS 20B on Aug 4 2026)
+- Lemonade Server on LLAI03 — Qwen3-Coder 30B (verify reachable)
+- Lemonade Server on LLAI02 — smaller general-purpose model (verify reachable)
+- Harbor: `harbor.ai-agents.private` — working, Docker login succeeds
+- Gitea: `gitea.ai-agents.private` — working (v1.25.4)
+- SearXNG MCP: running in mcp-tools namespace (live-patched, not persisted in Git — INF-7)
+- Temporal: running but port-forward drops intermittently (INF-9)
+- Qdrant: running, accessible via port-forward `localhost:6333`
+- RethinkDB: running, accessible via port-forward `localhost:28015`
+
+**Key files for next session**:
+- `WEEK_PLAN.md` — full phase plan with all task IDs, infrastructure issues, and spec gaps
+- `docs/strategy/side-hustle-research-project.md` — test project definition (15 side hustle opportunities to research)
+- `kaigents/engine/crates/kaigents-core/src/context_manager.rs` — Context Manager v2 (all 25 tests pass)
+- `kaigents/temporal-adapter/` — Go adapter with MCP client, per-step agent config
+- `kaigents/operator/` — Go operator with Process target resolution
+
+**Trust crisis note**: Previous sessions incorrectly marked incomplete features as done (Temporal adapter was a spike/POC not production, Context Manager v2 was truncating instead of decomposing, memory features had placeholders). New process: no claims without code citation, no checkmarks without verification, gaps reported when found, no scope reduction without approval. If the plan contradicts the PRD or tech design, the plan is wrong.
 
 ---
 
