@@ -354,4 +354,196 @@ mod tests {
         assert_eq!(model.model_name, "qwen3");
         assert_eq!(model.status, ModelStatus::Ready);
     }
+
+    #[tokio::test]
+    async fn test_health_error() {
+        let health = HealthResponse::error("gpu out of memory".to_string());
+        assert_eq!(health.status, "error");
+    }
+
+    #[tokio::test]
+    async fn test_health_to_json_format() {
+        let health = HealthResponse::live();
+        let json = health.to_json();
+        assert!(json.contains("alive"));
+        assert!(json.contains("timestampMs"));
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed["status"], "alive");
+    }
+
+    #[tokio::test]
+    async fn test_record_success_multiple() {
+        let mut m = ModelMetrics::new("test".to_string());
+        m.record_success(100, 50);
+        m.record_success(200, 100);
+        assert_eq!(m.requests_served, 2);
+        assert_eq!(m.total_input_tokens, 300);
+        assert_eq!(m.total_output_tokens, 150);
+    }
+
+    #[tokio::test]
+    async fn test_record_failure_multiple() {
+        let mut m = ModelMetrics::new("test".to_string());
+        m.record_failure();
+        m.record_failure();
+        m.record_failure();
+        assert_eq!(m.requests_failed, 3);
+    }
+
+    #[tokio::test]
+    async fn test_multi_model_is_ready_any_ready() {
+        let manager = RunnerStateManager::new();
+        let m1 = ModelMetrics::new("model-a".to_string());
+        let m2 = ModelMetrics::new("model-b".to_string());
+        manager.register_model("model-a".to_string(), m1).await;
+        manager.register_model("model-b".to_string(), m2).await;
+        assert!(!manager.is_ready().await);
+        manager.set_model_ready("model-a").await;
+        assert!(manager.is_ready().await);
+    }
+
+    #[tokio::test]
+    async fn test_multi_model_list() {
+        let manager = RunnerStateManager::new();
+        manager.register_model("alpha".to_string(), ModelMetrics::new("alpha".to_string())).await;
+        manager.register_model("beta".to_string(), ModelMetrics::new("beta".to_string())).await;
+        manager.register_model("gamma".to_string(), ModelMetrics::new("gamma".to_string())).await;
+        let mut models = manager.list_models().await;
+        models.sort();
+        assert_eq!(models, vec!["alpha", "beta", "gamma"]);
+    }
+
+    #[tokio::test]
+    async fn test_set_model_error() {
+        let manager = RunnerStateManager::new();
+        let metrics = ModelMetrics::new("qwen3".to_string());
+        manager.register_model("qwen3".to_string(), metrics).await;
+        manager.set_model_error("qwen3", "oom".to_string()).await;
+        let model = manager.get_model("qwen3").await.unwrap();
+        assert!(matches!(model.status, ModelStatus::Error(ref e) if e == "oom"));
+        assert!(!manager.is_ready().await);
+    }
+
+    #[tokio::test]
+    async fn test_set_model_error_then_ready() {
+        let manager = RunnerStateManager::new();
+        let metrics = ModelMetrics::new("qwen3".to_string());
+        manager.register_model("qwen3".to_string(), metrics).await;
+        manager.set_model_error("qwen3", "fail".to_string()).await;
+        manager.set_model_ready("qwen3").await;
+        assert!(manager.is_ready().await);
+    }
+
+    #[tokio::test]
+    async fn test_get_model_not_found() {
+        let manager = RunnerStateManager::new();
+        assert!(manager.get_model("nonexistent").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_load_config_missing_file() {
+        let manager = RunnerStateManager::new();
+        let result = manager.load_model_config("/nonexistent/config.json").await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("not found"));
+    }
+
+    #[tokio::test]
+    async fn test_load_config_invalid_json() {
+        let manager = RunnerStateManager::new();
+        let tmp = std::env::temp_dir().join("test_invalid_config.json");
+        std::fs::write(&tmp, "not valid json {{{").unwrap();
+        let result = manager.load_model_config(tmp.to_str().unwrap()).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("parse"));
+        std::fs::remove_file(&tmp).ok();
+    }
+
+    #[tokio::test]
+    async fn test_load_config_missing_model_name() {
+        let manager = RunnerStateManager::new();
+        let tmp = std::env::temp_dir().join("test_no_model_name.json");
+        std::fs::write(&tmp, r#"{"modelEndpoint": "http://localhost:8080"}"#).unwrap();
+        let result = manager.load_model_config(tmp.to_str().unwrap()).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("Missing modelName"));
+        std::fs::remove_file(&tmp).ok();
+    }
+
+    #[tokio::test]
+    async fn test_load_config_valid_minimal() {
+        let manager = RunnerStateManager::new();
+        let tmp = std::env::temp_dir().join("test_valid_config.json");
+        std::fs::write(&tmp, r#"{"modelName": "qwen3.6-35b", "modelEndpoint": "http://localhost:8080"}"#).unwrap();
+        let result = manager.load_model_config(tmp.to_str().unwrap()).await;
+        assert!(result.is_ok());
+        let models = manager.list_models().await;
+        assert!(models.contains(&"qwen3.6-35b".to_string()));
+        let model = manager.get_model("qwen3.6-35b").await.unwrap();
+        assert_eq!(model.status, ModelStatus::Ready);
+        std::fs::remove_file(&tmp).ok();
+    }
+
+    #[tokio::test]
+    async fn test_load_config_without_endpoint_not_ready() {
+        let manager = RunnerStateManager::new();
+        let tmp = std::env::temp_dir().join("test_no_endpoint.json");
+        std::fs::write(&tmp, r#"{"modelName": "qwen3.6-35b"}"#).unwrap();
+        let result = manager.load_model_config(tmp.to_str().unwrap()).await;
+        assert!(result.is_ok());
+        let model = manager.get_model("qwen3.6-35b").await.unwrap();
+        assert_eq!(model.status, ModelStatus::Loading);
+        assert!(!manager.is_ready().await);
+        std::fs::remove_file(&tmp).ok();
+    }
+
+    // ── HealthResponse ready() and model_metrics_to_prometheus() wrappers ──
+    // These use tokio::runtime::Handle::current().block_on() internally,
+    // which conflicts with cargo test's runtime. Underlying async functions
+    // (is_ready, get_model, list_models, config loading) are tested above.
+
+    // ── Config file watcher tests ──
+
+    #[tokio::test]
+    async fn test_config_watcher_with_invalid_file() {
+        let mut manager = RunnerStateManager::new();
+        manager.config_file = Some(std::env::temp_dir().join("watcher_invalid.json"));
+        std::fs::write(
+            manager.config_file.as_ref().unwrap(),
+            "invalid json",
+        )
+        .unwrap();
+        manager.config_watch_interval = Duration::from_millis(50);
+
+        let arc = Arc::new(manager);
+        arc.start_config_watcher();
+
+        // Give the watcher time to tick
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        // Should not panic — errors are logged as warnings
+    }
+
+    #[tokio::test]
+    async fn test_config_watcher_with_valid_file() {
+        let mut manager = RunnerStateManager::new();
+        let watch_path = std::env::temp_dir().join("watcher_valid.json");
+        manager.config_file = Some(watch_path.clone());
+        std::fs::write(
+            &watch_path,
+            r#"{"modelName": "watched-model", "modelEndpoint": "http://localhost:8080"}"#,
+        )
+        .unwrap();
+        manager.config_watch_interval = Duration::from_millis(50);
+
+        let arc = Arc::new(manager);
+        arc.start_config_watcher();
+
+        // Wait for watcher to process
+        tokio::time::sleep(Duration::from_millis(150)).await;
+
+        let models = arc.list_models().await;
+        assert!(models.contains(&"watched-model".to_string()));
+
+        std::fs::remove_file(&watch_path).ok();
+    }
 }
