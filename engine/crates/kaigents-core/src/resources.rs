@@ -24,6 +24,10 @@ pub struct AgentSpec {
     pub tools: Option<Vec<AgentToolRef>>,
     #[serde(rename = "modelEndpointRef")]
     pub model_endpoint_ref: Option<String>,
+    #[serde(rename = "modelConnectorRef")]
+    pub model_connector_ref: Option<String>,
+    #[serde(rename = "modelSelection")]
+    pub model_selection: Option<AgentModelSelection>,
     #[serde(rename = "modelName")]
     pub model_name: Option<String>,
     #[serde(rename = "allowedTools")]
@@ -201,4 +205,78 @@ pub struct SkillSpec {
 #[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
 pub struct SkillStatus {
     pub phase: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct AgentModelSelection {
+    #[serde(rename = "modelSizeClass")]
+    pub model_size_class: Option<String>,
+    #[serde(rename = "requiredCapabilities")]
+    pub required_capabilities: Option<Vec<String>>,
+    #[serde(rename = "preferLocal")]
+    pub prefer_local: Option<bool>,
+    #[serde(rename = "preferredProvider")]
+    pub preferred_provider: Option<String>,
+}
+
+#[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
+#[kube(
+    group = "core.kaigents.io",
+    version = "v1alpha1",
+    kind = "ModelConnector",
+    namespaced
+)]
+#[kube(status = "ModelConnectorStatus")]
+pub struct ModelConnectorSpec {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    #[serde(rename = "criteria")]
+    pub criteria: AgentModelSelection,
+    #[serde(rename = "modelPoolRef")]
+    pub model_pool_ref: Option<String>,
+    #[serde(rename = "endpointRefs")]
+    pub endpoint_refs: Option<Vec<String>>,
+    pub priority: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ModelConnectorStatus {
+    pub phase: Option<String>,
+    #[serde(rename = "availableEndpoints")]
+    pub available_endpoints: Option<i32>,
+}
+
+#[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
+#[kube(
+    group = "core.kaigents.io",
+    version = "v1alpha1",
+    kind = "ModelPool",
+    namespaced
+)]
+#[kube(status = "ModelPoolStatus")]
+pub struct ModelPoolSpec {
+    pub members: Vec<ModelPoolMember>,
+    #[serde(rename = "selectionPolicy")]
+    pub selection_policy: ModelPoolSelectionPolicy,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ModelPoolMember {
+    pub name: String,
+    #[serde(rename = "endpointRef")]
+    pub endpoint_ref: String,
+    pub priority: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ModelPoolSelectionPolicy {
+    pub strategy: String,
+    pub fallback: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ModelPoolStatus {
+    pub phase: Option<String>,
+    #[serde(rename = "availableCount")]
+    pub available_count: Option<i32>,
 }

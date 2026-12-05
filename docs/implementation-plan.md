@@ -1086,7 +1086,8 @@ updates to use connector resolution.
 
 **Priority:** Medium-high. Blocks safe model upgrades without downtime.
 
-### PL-2: ModelPool CRD (model selection policy + fallback)
+### PL-2: ModelPool CRD (model selection policy + fallback) ✅ IMPLEMENTED
+**Status:** Implemented (d6a4896). ModelPool CRD with priority/round-robin/load-balanced selection, fallback policy, runner integration.
 
 **Problem:** ModelEndpoint defines a single model per Runner replica. There is no
 mechanism to declare a pool of available models, select among them, or fail over

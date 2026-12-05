@@ -1,0 +1,100 @@
+# File: operator/manifests/crds/core.kaigents.io_modelconnectors.yaml
+# Purpose: Defines the ModelConnector CRD manifest used by the operator install path.
+# Product/business importance: Enables an indirection layer between Agents and ModelEndpoints,
+# allowing safe model upgrades without updating individual Agent references.
+#
+# Copyright (c) 2026 John K Johansen
+# License: MIT (see LICENSE)
+
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: modelconnectors.core.kaigents.io
+spec:
+  group: core.kaigents.io
+  scope: Namespaced
+  names:
+    plural: modelconnectors
+    singular: modelconnector
+    kind: ModelConnector
+    shortNames:
+      - kconn
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+            - spec.criteria
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - criteria
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                  description: Human-readable connector name.
+                description:
+                  type: string
+                  maxLength: 500
+                  description: Human-readable summary.
+                criteria:
+                  type: object
+                  properties:
+                    modelSizeClass:
+                      type: string
+                      description: Preferred model size (e.g., 4B, 7B, 27B, 35B, 40B+).
+                    capabilities:
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                          - reasoning
+                          - tool-use
+                          - vision
+                          - coding
+                          - general
+                      description: Capabilities the selected model must support.
+                    isLocal:
+                      type: boolean
+                      description: Whether the model must run on local/on-prem hardware.
+                    preferredProvider:
+                      type: string
+                      description: Restricts selection to a specific inference provider.
+                modelPoolRef:
+                  type: string
+                  description: References a ModelPool for concrete endpoint resolution.
+                endpointRefs:
+                  type: array
+                  items:
+                    type: string
+                  description: ModelEndpoint names feeding into this connector (used when modelPoolRef is empty).
+                priority:
+                  type: integer
+                  format: int32
+                  description: Resolution priority when multiple connectors match an Agent's criteria.
+            status:
+              type: object
+              properties:
+                observedGeneration:
+                  type: integer
+                  format: int64
+                phase:
+                  type: string
+                availableEndpoints:
+                  type: integer
+                  format: int32
+                  description: Number of endpoints currently resolved for this connector.

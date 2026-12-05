@@ -46,6 +46,8 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&ModelEndpointList{},
 		&ModelPool{},
 		&ModelPoolList{},
+		&ModelConnector{},
+		&ModelConnectorList{},
 		&Task{},
 		&TaskList{},
 		&Process{},

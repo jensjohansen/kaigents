@@ -174,9 +174,42 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 				_ = r.updateRunStatus(ctx, run, "Failed", fmt.Sprintf("agent %q could not be resolved: %v", run.Spec.Target.Name, err), corev1alpha1.ConditionReconcileError, "True")
 				return ctrl.Result{}, nil
 			} else {
-				modelEndpointRef = firstNonEmpty(modelEndpointRef, agent.Spec.ModelEndpointRef)
-				resolvedModelName = firstNonEmpty(runModelName, agent.Spec.ModelName)
-				resolvedSystemPrompt = agent.Spec.SystemPrompt
+			modelEndpointRef = firstNonEmpty(modelEndpointRef, agent.Spec.ModelEndpointRef)
+
+			// Resolve ModelConnector if Agent references one (takes precedence over direct endpoint)
+			if agent.Spec.ModelConnectorRef != "" {
+				connector := &corev1alpha1.ModelConnector{}
+				if err := r.Client.Get(ctx, types.NamespacedName{Name: agent.Spec.ModelConnectorRef, Namespace: req.Namespace}, connector); err != nil {
+					_ = r.updateRunStatus(ctx, run, "Failed",
+						fmt.Sprintf("model connector %q could not be resolved: %v", agent.Spec.ModelConnectorRef, err),
+						corev1alpha1.ConditionReconcileError, "True")
+					return ctrl.Result{}, nil
+				} else {
+					// If connector has endpoint refs, use the first one
+					if len(connector.Spec.EndpointRefs) > 0 {
+						modelEndpointRef = firstNonEmpty(modelEndpointRef, connector.Spec.EndpointRefs[0])
+					} else if connector.Spec.ModelPoolRef != "" {
+						// Connector points to a pool — use the pool's top-priority member
+						pool := &corev1alpha1.ModelPool{}
+						if err := r.Client.Get(ctx, types.NamespacedName{Name: connector.Spec.ModelPoolRef, Namespace: req.Namespace}, pool); err == nil {
+							var best corev1alpha1.ModelPoolMember
+							bestIdx := -1
+							for i, m := range pool.Spec.Members {
+								if bestIdx == -1 || m.Priority < best.Priority {
+									best = m
+									bestIdx = i
+								}
+							}
+							if bestIdx >= 0 && best.EndpointRef != "" {
+								modelEndpointRef = firstNonEmpty(modelEndpointRef, best.EndpointRef)
+							}
+						}
+					}
+				}
+			}
+
+			resolvedModelName = firstNonEmpty(runModelName, agent.Spec.ModelName)
+			resolvedSystemPrompt = agent.Spec.SystemPrompt
 
 				if agent.Spec.Routing != nil {
 					if preferredWindow == 0 {
@@ -256,9 +289,40 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 				if err := r.Client.Get(ctx, types.NamespacedName{Name: firstStep.TaskRef, Namespace: req.Namespace}, task); err == nil && task.Spec.AgentName != "" {
 					agent := &corev1alpha1.Agent{}
 					if err := r.Client.Get(ctx, types.NamespacedName{Name: task.Spec.AgentName, Namespace: req.Namespace}, agent); err == nil {
-						modelEndpointRef = firstNonEmpty(modelEndpointRef, agent.Spec.ModelEndpointRef)
-						resolvedModelName = firstNonEmpty(runModelName, agent.Spec.ModelName)
-						resolvedSystemPrompt = agent.Spec.SystemPrompt
+					modelEndpointRef = firstNonEmpty(modelEndpointRef, agent.Spec.ModelEndpointRef)
+
+					// Resolve ModelConnector if Agent references one (takes precedence over direct endpoint)
+					if agent.Spec.ModelConnectorRef != "" {
+						connector := &corev1alpha1.ModelConnector{}
+						if err := r.Client.Get(ctx, types.NamespacedName{Name: agent.Spec.ModelConnectorRef, Namespace: req.Namespace}, connector); err != nil {
+							_ = r.updateRunStatus(ctx, run, "Failed",
+								fmt.Sprintf("model connector %q could not be resolved: %v", agent.Spec.ModelConnectorRef, err),
+								corev1alpha1.ConditionReconcileError, "True")
+							return ctrl.Result{}, nil
+						} else {
+							if len(connector.Spec.EndpointRefs) > 0 {
+								modelEndpointRef = firstNonEmpty(modelEndpointRef, connector.Spec.EndpointRefs[0])
+							} else if connector.Spec.ModelPoolRef != "" {
+								pool := &corev1alpha1.ModelPool{}
+								if err := r.Client.Get(ctx, types.NamespacedName{Name: connector.Spec.ModelPoolRef, Namespace: req.Namespace}, pool); err == nil {
+									var best corev1alpha1.ModelPoolMember
+									bestIdx := -1
+									for i, m := range pool.Spec.Members {
+										if bestIdx == -1 || m.Priority < best.Priority {
+											best = m
+											bestIdx = i
+										}
+									}
+									if bestIdx >= 0 && best.EndpointRef != "" {
+										modelEndpointRef = firstNonEmpty(modelEndpointRef, best.EndpointRef)
+									}
+								}
+							}
+						}
+					}
+
+					resolvedModelName = firstNonEmpty(runModelName, agent.Spec.ModelName)
+					resolvedSystemPrompt = agent.Spec.SystemPrompt
 
 						if agent.Spec.Routing != nil {
 							if preferredWindow == 0 {

@@ -17,16 +17,26 @@ type AgentToolRef struct {
 	Name string `json:"name"`
 }
 
+// ModelCriteria defines selection filters for model resolution.
+type ModelCriteria struct {
+	ModelSizeClass    string               `json:"modelSizeClass,omitempty"`
+	Capabilities      []ConnectorCapability `json:"capabilities,omitempty"`
+	PreferLocal       *bool                `json:"isLocal,omitempty"`
+	PreferredProvider string               `json:"preferredProvider,omitempty"`
+}
+
 // AgentSpec defines the desired state of an Agent.
 type AgentSpec struct {
-	Runtime          string         `json:"runtime,omitempty"`
-	SystemPrompt     string         `json:"systemPrompt,omitempty"`
-	Tools            []AgentToolRef `json:"tools,omitempty"`
-	ModelEndpointRef string         `json:"modelEndpointRef,omitempty"`
-	ModelName        string         `json:"modelName,omitempty"`
-	AllowedTools     []string       `json:"allowedTools,omitempty"`
-	DefaultSkillRef  string         `json:"defaultSkillRef,omitempty"`
-	Routing          *RoutingPolicy `json:"routing,omitempty"`
+	Runtime            string         `json:"runtime,omitempty"`
+	SystemPrompt       string         `json:"systemPrompt,omitempty"`
+	Tools              []AgentToolRef `json:"tools,omitempty"`
+	ModelEndpointRef   string         `json:"modelEndpointRef,omitempty"`
+	ModelConnectorRef  string         `json:"modelConnectorRef,omitempty"`
+	ModelSelection     *ModelCriteria `json:"modelSelection,omitempty"`
+	ModelName          string         `json:"modelName,omitempty"`
+	AllowedTools       []string       `json:"allowedTools,omitempty"`
+	DefaultSkillRef    string         `json:"defaultSkillRef,omitempty"`
+	Routing            *RoutingPolicy `json:"routing,omitempty"`
 }
 
 // RoutingPolicy defines compute resource preferences and constraints.
@@ -119,6 +129,19 @@ func (in *Agent) DeepCopyObject() runtime.Object {
 			for k, v := range in.Spec.Routing.NodeSelector {
 				out.Spec.Routing.NodeSelector[k] = v
 			}
+		}
+	}
+	if in.Spec.ModelSelection != nil {
+		out.Spec.ModelSelection = &ModelCriteria{
+			ModelSizeClass:    in.Spec.ModelSelection.ModelSizeClass,
+			PreferredProvider: in.Spec.ModelSelection.PreferredProvider,
+		}
+		if in.Spec.ModelSelection.Capabilities != nil {
+			out.Spec.ModelSelection.Capabilities = append([]ConnectorCapability(nil), in.Spec.ModelSelection.Capabilities...)
+		}
+		if in.Spec.ModelSelection.PreferLocal != nil {
+			val := *in.Spec.ModelSelection.PreferLocal
+			out.Spec.ModelSelection.PreferLocal = &val
 		}
 	}
 	return out

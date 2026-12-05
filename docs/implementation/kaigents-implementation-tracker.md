@@ -603,3 +603,39 @@ Acceptance criteria:
 Push checkpoint:
 
 - [ ] Push after process adherence validation is complete.
+
+## Parked Items Status (PL-1 to PL-10 + DeepSeek Research)
+
+Items from `docs/implementation-plan.md` Parking Lot section with current implementation status.
+
+### PL-1: ModelConnector abstraction — NOT YET IMPLEMENTED
+**Status:** Document only. Requires new CRD, Agent spec extension, operator resolution logic.
+**Priority:** Medium-high. Blocks safe model upgrades without downtime.
+
+### PL-2: ModelPool CRD — ✅ IMPLEMENTED
+**Status:** Committed (d6a4896). `ModelPool` CRD with selection policy, priority-based failover, and runner integration.
+**Files:** `operator/api/core/v1alpha1/modelpool_types.go`, `operator/manifests/crds/core.kaigents.io_modelpools.yaml`
+
+### PL-3: Runner hot model swap — ✅ IMPLEMENTED
+**Status:** `RunnerStateManager` with config file watcher in `engine/crates/kaigents-core/src/runner_health.rs`. CLI runner exposes `/health/ready` endpoint. Watches config file on interval and re-registers models.
+
+### PL-4: Per-model readiness probe — ✅ IMPLEMENTED
+**Status:** `HealthResponse::live()` and `HealthResponse::ready()` in `runner_health.rs`. CLI runner exposes `/health/live`, `/health/ready`, `/health/models`, `/health/model/:name`.
+
+### PL-5: Inference metrics (Prometheus) — ✅ IMPLEMENTED
+**Status:** `model_metrics_to_prometheus()` in `runner_health.rs` exposes `kaigents_model_status`, `kaigents_model_requests_total`, `kaigents_model_tokens_total`, `kaigents_model_queue_depth`, `kaigents_model_gpu_memory_bytes`. CLI runner exposes `/metrics` endpoint.
+
+### PL-6: KV Cache Offloading via LMCache — NOT YET IMPLEMENTED
+**Status:** Document only. Requires inference backend config changes, PVC provisioning, prefix caching.
+
+### PL-7: Prefill/Decode Disaggregation — NOT YET IMPLEMENTED
+**Status:** Document only. Requires node labeling convention, affinity rules, Service routing.
+
+### PL-8: MoE Expert Routing via KaiCatalog — NOT YET IMPLEMENTED
+**Status:** Document only. Requires KaiCatalog schema update, KaiManager routing logic.
+
+### PL-9: KV Cache Quantization (FP8/q8_0) — NOT YET IMPLEMENTED
+**Status:** Document only. Requires Agent spec extension, inference backend config.
+
+### PL-10: StatefulSet-based Agent Deployment — NOT YET IMPLEMENTED
+**Status:** Document only. Requires Deployment → StatefulSet manifest updates, PVC provisioning.
