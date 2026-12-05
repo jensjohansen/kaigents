@@ -25,6 +25,8 @@ func SetupAllReconcilers(mgr ctrl.Manager) error {
 		&ModelEndpointReconciler{Client: mgr.GetClient()},
 		&ModelPoolReconciler{Client: mgr.GetClient()},
 		&ModelConnectorReconciler{Client: mgr.GetClient()},
+		&ModelShardReconciler{Client: mgr.GetClient()},
+		&ExpertRouterReconciler{Client: mgr.GetClient()},
 		&ProcessReconciler{Client: mgr.GetClient()},
 		&TaskReconciler{Client: mgr.GetClient()},
 		&MemoryPolicyReconciler{Client: mgr.GetClient()},

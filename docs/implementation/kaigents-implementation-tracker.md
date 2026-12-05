@@ -608,9 +608,9 @@ Push checkpoint:
 
 Items from `docs/implementation-plan.md` Parking Lot section with current implementation status.
 
-### PL-1: ModelConnector abstraction — NOT YET IMPLEMENTED
-**Status:** Document only. Requires new CRD, Agent spec extension, operator resolution logic.
-**Priority:** Medium-high. Blocks safe model upgrades without downtime.
+### PL-1: ModelConnector abstraction — ✅ IMPLEMENTED
+**Status:** Committed (3cbd1ac). ModelConnector CRD with criteria-based model selection (size class, capabilities, locality, provider), controller with auto-resolution, Agent spec extension, Run controller resolution.
+**Files:** `operator/api/core/v1alpha1/modelconnector_types.go`, `operator/internal/controllers/modelconnector_controller.go`, `operator/manifests/crds/core.kaigents.io_modelconnectors.yaml`
 
 ### PL-2: ModelPool CRD — ✅ IMPLEMENTED
 **Status:** Committed (d6a4896). `ModelPool` CRD with selection policy, priority-based failover, and runner integration.
@@ -626,16 +626,19 @@ Items from `docs/implementation-plan.md` Parking Lot section with current implem
 **Status:** `model_metrics_to_prometheus()` in `runner_health.rs` exposes `kaigents_model_status`, `kaigents_model_requests_total`, `kaigents_model_tokens_total`, `kaigents_model_queue_depth`, `kaigents_model_gpu_memory_bytes`. CLI runner exposes `/metrics` endpoint.
 
 ### PL-6: KV Cache Offloading via LMCache — NOT YET IMPLEMENTED
-**Status:** Document only. Requires inference backend config changes, PVC provisioning, prefix caching.
+**Status:** Dropped — delegated to inference server (LMCache/vLLM). Kaigents surfaces as capability tag only.
 
-### PL-7: Prefill/Decode Disaggregation — NOT YET IMPLEMENTED
-**Status:** Document only. Requires node labeling convention, affinity rules, Service routing.
+### PL-7: Prefill/Decode Disaggregation — ✅ IMPLEMENTED
+**Status:** Committed (PL-7 commit). `ModelShard` CRD with prefill/decode/combined role definitions, node labeling, affinity rules, Service routing, pipeline/split/fallback modes.
+**Files:** `operator/api/core/v1alpha1/modelshard_types.go`, `operator/internal/controllers/modelshard_controller.go`, `operator/manifests/crds/core.kaigents.io_modelshards.yaml`
 
-### PL-8: MoE Expert Routing via KaiCatalog — NOT YET IMPLEMENTED
-**Status:** Document only. Requires KaiCatalog schema update, KaiManager routing logic.
+### PL-8: MoE Expert Routing via KaiCatalog — ✅ IMPLEMENTED
+**Status:** Committed (PL-8 commit). `ExpertRouter` CRD with expert matching by capability, priority-based selection, default expert fallback, `SelectExpert()` API.
+**Files:** `operator/api/core/v1alpha1/expert_routing_types.go`, `operator/internal/controllers/expert_routing_controller.go`, `operator/manifests/crds/core.kaigents.io_expertrouters.yaml`
 
 ### PL-9: KV Cache Quantization (FP8/q8_0) — NOT YET IMPLEMENTED
-**Status:** Document only. Requires Agent spec extension, inference backend config.
+**Status:** Dropped — delegated to inference server. Kaigents surfaces as model capability tag only.
 
-### PL-10: StatefulSet-based Agent Deployment — NOT YET IMPLEMENTED
-**Status:** Document only. Requires Deployment → StatefulSet manifest updates, PVC provisioning.
+### PL-10: StatefulSet-based Agent Deployment — ✅ IMPLEMENTED
+**Status:** Committed (PL-10 commit). Added `DeploymentStrategy` (deployment/statefulset), `PersistentVolumeClaims` to Agent `RoutingPolicy`, Rust `AgentRouting`/`PersistentVolumeClaim` types.
+**Files:** `operator/api/core/v1alpha1/agent_types.go`, `engine/crates/kaigents-core/src/resources.rs`

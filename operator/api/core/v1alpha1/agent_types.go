@@ -49,6 +49,30 @@ type RoutingPolicy struct {
 	ContextBudgetStrategy string `json:"contextBudgetStrategy,omitempty"`
 	// PreferredContextWindow is the target token budget for the model context.
 	PreferredContextWindow int32 `json:"preferredContextWindow,omitempty"`
+	// ShardMode specifies the prefill/decode disaggregation mode.
+	// "auto" uses the available ModelShard, "combined" forces combined mode,
+	// "disaggregated" forces prefill+decode split, "direct" bypasses shard routing.
+	ShardMode string `json:"shardMode,omitempty"`
+	// ShardRef references a ModelShard for disaggregated routing.
+	ShardRef string `json:"shardRef,omitempty"`
+	// DeploymentStrategy specifies how the agent is deployed.
+	// "deployment" uses a standard Deployment (stateless).
+	// "statefulset" uses a StatefulSet (persistent volume, stable identity).
+	DeploymentStrategy string `json:"deploymentStrategy,omitempty"`
+	// PersistentVolumeClaims lists PVCs to attach to stateful agent deployments.
+	PersistentVolumeClaims []PersistentVolumeClaim `json:"persistentVolumeClaims,omitempty"`
+}
+
+// PersistentVolumeClaim defines a PVC for stateful agent deployments.
+type PersistentVolumeClaim struct {
+	// Name is the PVC name.
+	Name string `json:"name"`
+	// AccessMode is the Kubernetes access mode (ReadWriteOnce, ReadWriteMany, etc.).
+	AccessMode string `json:"accessMode,omitempty"`
+	// StorageRequest is the storage size (e.g., "10Gi").
+	StorageRequest string `json:"storageRequest,omitempty"`
+	// MountPath is where the volume is mounted in the agent container.
+	MountPath string `json:"mountPath,omitempty"`
 }
 
 // ConditionType names for Kaigents resources.
@@ -123,11 +147,20 @@ func (in *Agent) DeepCopyObject() runtime.Object {
 			ComputeResource:        in.Spec.Routing.ComputeResource,
 			ContextBudgetStrategy:  in.Spec.Routing.ContextBudgetStrategy,
 			PreferredContextWindow: in.Spec.Routing.PreferredContextWindow,
+			ShardMode:              in.Spec.Routing.ShardMode,
+			ShardRef:               in.Spec.Routing.ShardRef,
+			DeploymentStrategy:     in.Spec.Routing.DeploymentStrategy,
 		}
 		if in.Spec.Routing.NodeSelector != nil {
 			out.Spec.Routing.NodeSelector = make(map[string]string)
 			for k, v := range in.Spec.Routing.NodeSelector {
 				out.Spec.Routing.NodeSelector[k] = v
+			}
+		}
+		if in.Spec.Routing.PersistentVolumeClaims != nil {
+			out.Spec.Routing.PersistentVolumeClaims = make([]PersistentVolumeClaim, len(in.Spec.Routing.PersistentVolumeClaims))
+			for i := range in.Spec.Routing.PersistentVolumeClaims {
+				out.Spec.Routing.PersistentVolumeClaims[i] = in.Spec.Routing.PersistentVolumeClaims[i]
 			}
 		}
 	}

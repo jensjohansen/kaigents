@@ -280,3 +280,99 @@ pub struct ModelPoolStatus {
     #[serde(rename = "availableCount")]
     pub available_count: Option<i32>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct AgentRouting {
+    #[serde(rename = "computeResource")]
+    pub compute_resource: Option<String>,
+    #[serde(rename = "nodeSelector")]
+    pub node_selector: Option<std::collections::HashMap<String, String>>,
+    #[serde(rename = "contextBudgetStrategy")]
+    pub context_budget_strategy: Option<String>,
+    #[serde(rename = "preferredContextWindow")]
+    pub preferred_context_window: Option<i32>,
+    #[serde(rename = "shardMode")]
+    pub shard_mode: Option<String>,
+    #[serde(rename = "shardRef")]
+    pub shard_ref: Option<String>,
+    #[serde(rename = "deploymentStrategy")]
+    pub deployment_strategy: Option<String>,
+    #[serde(rename = "persistentVolumeClaims")]
+    pub persistent_volume_claims: Option<Vec<PersistentVolumeClaim>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct PersistentVolumeClaim {
+    pub name: String,
+    #[serde(rename = "accessMode")]
+    pub access_mode: Option<String>,
+    #[serde(rename = "storageRequest")]
+    pub storage_request: Option<String>,
+    pub mount_path: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ShardMember {
+    pub name: String,
+    #[serde(rename = "nodeSelector")]
+    pub node_selector: Option<std::collections::HashMap<String, String>>,
+    pub replicas: Option<i32>,
+}
+
+#[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
+#[kube(
+    group = "core.kaigents.io",
+    version = "v1alpha1",
+    kind = "ModelShard",
+    namespaced
+)]
+#[kube(status = "ModelShardStatus")]
+pub struct ModelShardSpec {
+    #[serde(rename = "modelEndpointRef")]
+    pub model_endpoint_ref: Option<String>,
+    pub prefill: Option<ShardMember>,
+    pub decode: Option<ShardMember>,
+    pub combined: Option<ShardMember>,
+    #[serde(rename = "routingPolicy")]
+    pub routing_policy: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ModelShardStatus {
+    pub phase: Option<String>,
+    #[serde(rename = "activeShards")]
+    pub active_shards: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ExpertMatch {
+    #[serde(rename = "expertRef")]
+    pub expert_ref: String,
+    pub capabilities: Option<Vec<String>>,
+    pub priority: Option<i32>,
+    #[serde(rename = "maxRequests")]
+    pub max_requests: Option<i32>,
+}
+
+#[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]
+#[kube(
+    group = "core.kaigents.io",
+    version = "v1alpha1",
+    kind = "ExpertRouter",
+    namespaced
+)]
+#[kube(status = "ExpertRouterStatus")]
+pub struct ExpertRouterSpec {
+    pub experts: Vec<ExpertMatch>,
+    #[serde(rename = "defaultExpert")]
+    pub default_expert: Option<String>,
+    #[serde(rename = "fallbackPolicy")]
+    pub fallback_policy: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct ExpertRouterStatus {
+    pub phase: Option<String>,
+    #[serde(rename = "activeExperts")]
+    pub active_experts: Option<i32>,
+}
