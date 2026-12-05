@@ -36,6 +36,44 @@ func (r *ModelConnectorReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	if err := ready.Reconcile(ctx, types.NamespacedName{Name: req.Name, Namespace: req.Namespace}); err != nil {
 		return ctrl.Result{}, err
 	}
+
+	// Resolve endpoints and update status
+	connector := &corev1alpha1.ModelConnector{}
+	if err := r.Client.Get(ctx, req.NamespacedName, connector); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	endpoints, err := r.ResolveEndpoints(ctx, connector)
+	if err != nil {
+		setter := &modelConnectorStatusSetter{obj: connector}
+		setter.SetPhase("Error")
+		setter.SetConditions([]corev1alpha1.Condition{{
+			Type:    corev1alpha1.ConditionReconcileError,
+			Status:  "True",
+			Reason:  "ResolveEndpointsFailed",
+			Message: err.Error(),
+		}})
+		return ctrl.Result{}, nil
+	}
+
+	if len(endpoints) > 0 {
+		setter := &modelConnectorStatusSetter{obj: connector}
+		setter.SetPhase("Ready")
+		setter.SetConditions([]corev1alpha1.Condition{{
+			Type:   corev1alpha1.ConditionReady,
+			Status: "True",
+		}})
+	} else {
+		setter := &modelConnectorStatusSetter{obj: connector}
+		setter.SetPhase("NoEndpoints")
+		setter.SetConditions([]corev1alpha1.Condition{{
+			Type:    corev1alpha1.ConditionReady,
+			Status:  "False",
+			Reason:  "NoMatchingEndpoints",
+			Message: "No ModelEndpoints match the connector criteria",
+		}})
+	}
+
 	return ctrl.Result{}, nil
 }
 

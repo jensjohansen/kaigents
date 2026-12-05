@@ -30,7 +30,6 @@ spec:
           type: object
           required:
             - spec
-            - spec.criteria
           properties:
             apiVersion:
               type: string
