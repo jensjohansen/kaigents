@@ -118,6 +118,8 @@ pub struct ExecutionContract {
     pub skill_model_class: Option<String>,
     #[serde(rename = "skillQualityGates")]
     pub skill_quality_gates: Option<Vec<SkillQualityGate>>,
+    #[serde(rename = "skillRequiredTools")]
+    pub skill_required_tools: Option<Vec<String>>,
 }
 
 #[derive(CustomResource, Serialize, Deserialize, Clone, Debug, JsonSchema)]

@@ -152,6 +152,7 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 		resolvedSkillBody := ""
 		resolvedSkillModelClass := ""
 		var resolvedSkillQualityGates []corev1alpha1.SkillQualityGate
+		var resolvedSkillRequiredTools []string
 		var resolvedCredentialSecretRefs []string
 
 		if run.Spec.Routing != nil {
@@ -237,6 +238,9 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 				if skill.Spec.QualityGates != nil {
 					resolvedSkillQualityGates = append([]corev1alpha1.SkillQualityGate(nil), skill.Spec.QualityGates...)
 				}
+				if skill.Spec.RequiredTools != nil {
+					resolvedSkillRequiredTools = append([]string(nil), skill.Spec.RequiredTools...)
+				}
 				if skill.Spec.CredentialSecretRefs != nil {
 					resolvedCredentialSecretRefs = append([]string(nil), skill.Spec.CredentialSecretRefs...)
 				}
@@ -298,6 +302,9 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 							if skill.Spec.QualityGates != nil {
 								resolvedSkillQualityGates = append([]corev1alpha1.SkillQualityGate(nil), skill.Spec.QualityGates...)
 							}
+							if skill.Spec.RequiredTools != nil {
+								resolvedSkillRequiredTools = append([]string(nil), skill.Spec.RequiredTools...)
+							}
 							if skill.Spec.CredentialSecretRefs != nil {
 								resolvedCredentialSecretRefs = append([]string(nil), skill.Spec.CredentialSecretRefs...)
 							}
@@ -347,6 +354,7 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 			SkillBody:         resolvedSkillBody,
 			SkillModelClass:   resolvedSkillModelClass,
 			SkillQualityGates: resolvedSkillQualityGates,
+			SkillRequiredTools: resolvedSkillRequiredTools,
 		}
 
 		contractJSON, err := json.Marshal(contract)

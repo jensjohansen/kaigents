@@ -30,4 +30,5 @@ type ExecutionContract struct {
 	SkillBody         string                          `json:"skillBody,omitempty"`
 	SkillModelClass   string                          `json:"skillModelClass,omitempty"`
 	SkillQualityGates []corev1alpha1.SkillQualityGate `json:"skillQualityGates,omitempty"`
+	SkillRequiredTools []string `json:"skillRequiredTools,omitempty"`
 }

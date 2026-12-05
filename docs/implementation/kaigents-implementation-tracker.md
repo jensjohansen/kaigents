@@ -527,7 +527,7 @@ Push checkpoint:
 
 - [x] Run controller resolves `Task.spec.skillRef` → Skill → injects `spec.body` into `ExecutionContract.skillBody`
 - [x] Run controller resolves `Task.spec.skillRef` (or fallback to `Agent.spec.defaultSkillRef`) → Skill → injects `spec.modelClass` into `ExecutionContract.skillModelClass`
-- [ ] Run controller resolves Skill → injects `spec.requiredTools` into tool provisioning
+- [x] Run controller resolves Skill → injects `spec.requiredTools` into ExecutionContract
 - [x] Run controller emits a `SkillResolved` timeline event when a skill is applied
 - [x] Unit tests for resolution logic
 
